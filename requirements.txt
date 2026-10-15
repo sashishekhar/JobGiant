@@ -1,0 +1,2 @@
+# Python tools used by the worker (RenderCV renders resume PDFs).
+rendercv[full]==2.8

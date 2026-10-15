@@ -1,20 +1,23 @@
 import "@/lib/env";
+import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
-import { loadProfile } from "@/lib/config";
+import YAML from "yaml";
+import { loadYaml } from "@/lib/config";
 import { prisma } from "@/lib/db";
-import { RESUMES_DIR } from "@/lib/paths";
+import { CONFIG_DIR } from "@/lib/paths";
+import { getMasterResume, getProfile, saveSetting, SETTINGS, type SettingName } from "@/lib/settings";
+import { signedUrl } from "@/lib/storage";
 import { runDoctor } from "@/doctor";
-import { loadMasterResume } from "@/resume/master";
-import { renderPdf } from "@/resume/render";
+import { renderAndUpload } from "@/resume/render";
 import { toRenderCv } from "@/resume/rendercv";
 
-// Entry point: `npm run jg -- <command>`. Each phase adds its commands here.
+// Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
 
 program
   .command("doctor")
-  .description("check that tools, config and database are set up correctly")
+  .description("check that tools, config, database and storage are set up correctly")
   .option("--llm", "also make one real Claude call")
   .action(async (opts: { llm?: boolean }) => {
     const ok = await runDoctor({ liveLlm: Boolean(opts.llm) });
@@ -22,12 +25,52 @@ program
   });
 
 program
-  .command("resume:base")
-  .description("render your untailored resume from config/resume/master.yaml")
+  .command("nightly")
+  .description("the scheduled run (fetch → rank → tailor → apply → outreach → digest, built up phase by phase)")
   .action(async () => {
-    const doc = toRenderCv(loadProfile(), loadMasterResume());
-    const { pdfPath } = await renderPdf(doc, path.join(RESUMES_DIR, "base"), "resume");
-    console.log(`✔ ${pdfPath}`);
+    // Until the pipeline steps exist, the nightly run verifies the setup.
+    const ok = await runDoctor({ liveLlm: false });
+    process.exitCode = ok ? 0 : 1;
+  });
+
+program
+  .command("settings:push")
+  .description("validate config/profile.yaml + config/resume/master.yaml and save them to the database")
+  .action(async () => {
+    for (const name of Object.keys(SETTINGS) as SettingName[]) {
+      const { file, schema } = SETTINGS[name];
+      await saveSetting(name, loadYaml(file, schema));
+      console.log(`✔ ${name} saved from config/${file}`);
+    }
+  });
+
+program
+  .command("settings:pull")
+  .description("write the profile + master resume saved in the database to local YAML files")
+  .option("--force", "overwrite existing local files")
+  .action(async (opts: { force?: boolean }) => {
+    const values = { profile: await getProfile(), resume: await getMasterResume() };
+    for (const name of Object.keys(SETTINGS) as SettingName[]) {
+      const file = path.join(CONFIG_DIR, SETTINGS[name].file);
+      if (fs.existsSync(file) && !opts.force) {
+        console.log(`- skipped config/${SETTINGS[name].file} (exists; use --force to overwrite)`);
+        continue;
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, YAML.stringify(values[name], { lineWidth: 0 }));
+      console.log(`✔ ${name} written to config/${SETTINGS[name].file}`);
+    }
+  });
+
+program
+  .command("resume:base")
+  .description("render the untailored resume from your saved settings and upload it")
+  .action(async () => {
+    const doc = toRenderCv(await getProfile(), await getMasterResume());
+    const { key, yaml } = await renderAndUpload(doc, "resumes/base/resume.pdf");
+    await prisma.resume.create({ data: { pdfKey: key, renderYaml: yaml } });
+    console.log(`✔ uploaded ${key}`);
+    console.log(`  link (valid 1 hour): ${await signedUrl(key)}`);
   });
 
 program

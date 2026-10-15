@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { loadYaml } from "@/lib/config";
 
 /**
- * config/resume/master.yaml — your "experience bank".
+ * The master resume — your "experience bank" (saved in the database as the
+ * "resume" setting; config/resume/master.yaml is the local editable copy).
  *
  * It holds everything true about you that could go on a resume (more than fits
  * on one page). The tailoring step (Phase 3) picks and rephrases from here per
@@ -61,8 +61,6 @@ export const MasterResumeSchema = z.object({
 });
 
 export type MasterResume = z.infer<typeof MasterResumeSchema>;
-
-export const loadMasterResume = () => loadYaml("resume/master.yaml", MasterResumeSchema);
 
 /** The only skills allowed to appear on any generated resume. */
 export function verifiedSkills(master: MasterResume): Set<string> {

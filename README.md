@@ -1,6 +1,6 @@
 # JobGiant
 
-Personal job-hunting automation. Every night it:
+Personal job-hunting automation that runs in the cloud. Every night it:
 
 1. **Aggregates** SDE roles from public ATS job boards (Greenhouse, Lever, Ashby, …), remote job boards, and Naukri/LinkedIn (via Apify).
 2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base; fresher-friendly; no service companies.
@@ -8,51 +8,68 @@ Personal job-hunting automation. Every night it:
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
 5. **Reaches out** to hiring managers at matching startups with short, personal emails.
 
-Status: foundation in place (config, database, LLM gateway, resume rendering). See the roadmap below.
+## Architecture
+
+```
+GitHub Actions (worker) ──► Neon Postgres (data) + Neon Object Storage (PDFs, screenshots)
+  nightly cron + on-demand        ▲
+                                  │
+Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone — in progress)
+```
+
+- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:30 IST. Any command can also be started by hand from the Actions tab.
+- **LLM:** Claude, called through the `claude` CLI in print mode with JSON-schema output. It runs on a Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` in CI), not a paid API key.
+- **Personal data** (profile, master resume) lives in the database (`Setting` table), never in the repo.
 
 ## Stack
 
-- **TypeScript** on Node 22, run with `tsx`
-- **Prisma 7** (currently SQLite locally; moving to Neon Postgres)
-- **zod** for validating config files and LLM output
-- **Claude** as the LLM, called through the `claude` CLI in print mode with JSON-schema output, so it runs on a Claude subscription instead of a paid API key
-- **RenderCV** (Python) for PDF resumes, installed in a project-local venv
+TypeScript (Node 22, `tsx`) · Prisma 7 + Neon Postgres · Neon Object Storage (S3 API) · zod · RenderCV (Python) · GitHub Actions · Next.js PWA on Vercel (next)
 
-## Setup
+## Local setup
 
 ```bash
 npm install                       # also generates the Prisma client
-npx prisma db push                # create the local database
+cp .env.example .env              # fill in Neon DB + storage credentials
+npm run db:deploy                 # apply migrations
 
 # RenderCV needs Python 3.12+; uv installs a project-local interpreter
 python -m pip install --user uv
 python -m uv venv --python 3.12 .venv
-python -m uv pip install --python .venv/Scripts/python.exe "rendercv[full]"
+python -m uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 
-cp config/profile.example.yaml config/profile.yaml          # fill in
-cp config/resume/master.example.yaml config/resume/master.yaml  # fill in
-cp .env.example .env
+# personal settings: edit locally, then save to the database
+cp config/profile.example.yaml config/profile.yaml
+cp config/resume/master.example.yaml config/resume/master.yaml
+npm run jg -- settings:push
 ```
 
-Requires the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) logged in with a Claude subscription. Do **not** set `ANTHROPIC_API_KEY`, or calls get billed to the API.
+Local runs need the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) logged in with a Claude subscription. Do **not** set `ANTHROPIC_API_KEY`, or calls get billed to the API.
 
 ## Commands
 
 ```bash
-npm run jg -- doctor          # check tools, config and DB
-npm run jg -- doctor --llm    # ...and make one real LLM call
-npm run jg -- resume:base     # render the untailored resume → data/resumes/base/resume.pdf
+npm run jg -- doctor            # check tools, config, database and storage
+npm run jg -- doctor --llm      # ...and make one real LLM call
+npm run jg -- nightly           # the scheduled run
+npm run jg -- settings:push     # local YAML → database (validated)
+npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
+npm run jg -- resume:base       # render the untailored resume, upload it, print a link
+npm run db:migrate -- --name x  # after editing prisma/schema.prisma
 npm run typecheck
 ```
 
+## Cloud setup (GitHub Actions secrets)
+
+`DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`
+
 ## Configuration
 
-| File | What it holds | In git? |
-|---|---|---|
-| `config/filters.yaml` | salary floor, title rules, location tiers, caps | yes |
-| `config/companies.yaml` | seed companies, pay tiers, blocklist | yes |
-| `config/profile.yaml` | contact info, links, answers for application forms | no (template: `profile.example.yaml`) |
-| `config/resume/master.yaml` | experience bank the tailored resumes are built from | no (template: `master.example.yaml`) |
+| Where | What it holds |
+|---|---|
+| `config/filters.yaml` (repo) | salary floor, title rules, location tiers, caps |
+| `config/companies.yaml` (repo) | seed companies, pay tiers, service-company blocklist |
+| `Setting` "profile" (database) | contact info, links, answers for application forms — template: `config/profile.example.yaml` |
+| `Setting` "resume" (database) | experience bank the tailored resumes are built from — template: `config/resume/master.example.yaml` |
 
 ## Project layout
 
@@ -60,17 +77,19 @@ npm run typecheck
 src/
   cli.ts            entry point (npm run jg -- <command>)
   doctor.ts         setup checks
-  lib/              paths, env, config loading, db, logging
+  lib/              paths, env, config, db, settings, object storage, logging
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
   resume/           experience bank schema, RenderCV conversion, PDF rendering
-prisma/             database schema
+prisma/             schema + migrations
 config/             filters, companies, profile + resume templates
+.github/workflows/  the worker
 ```
 
 ## Roadmap
 
 - [x] Foundation: config, database, LLM gateway, resume rendering
-- [ ] Cloud: Neon Postgres, GitHub Actions worker, installable PWA dashboard on Vercel
+- [x] Cloud: Neon Postgres + Object Storage, GitHub Actions worker
+- [ ] Installable PWA dashboard on Vercel
 - [ ] Job aggregation (ATS APIs, remote boards, Apify, career pages)
 - [ ] Filtering and ranking + nightly Telegram digest
 - [ ] Resume tailoring

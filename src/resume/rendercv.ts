@@ -63,15 +63,40 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
           : {}),
         Education: master.education.map((e) => ({
           institution: e.institution,
-          area: e.area,
+          // score on the same line as the degree saves a line per entry
+          area: e.score ? `${e.area} | ${e.score}` : e.area,
           ...(e.degree ? { degree: e.degree } : {}),
           date: e.dates,
-          ...(e.score ? { highlights: [e.score] } : {}),
         })),
       },
     },
-    design: { theme: "engineeringresumes" },
+    design: DESIGN,
     locale: { language: "english" },
     settings: { pdf_title: `${profile.name} - Resume` },
   };
 }
+
+// engineeringresumes theme, tightened so a fresher resume fits on one page.
+// All options: https://docs.rendercv.com (or `rendercv new` → design section).
+const DESIGN = {
+  theme: "engineeringresumes",
+  page: {
+    top_margin: "0.5in",
+    bottom_margin: "0.5in",
+    left_margin: "0.6in",
+    right_margin: "0.6in",
+    show_top_note: false,
+  },
+  header: {
+    space_below_name: "0.35cm",
+    space_below_connections: "0.35cm",
+    connections: {
+      phone_number_format: "international",
+      show_icons: true,
+      display_urls_instead_of_usernames: false,
+    },
+  },
+  section_titles: { space_above: "0.3cm", space_below: "0.2cm" },
+  sections: { space_between_regular_entries: "0.22cm" },
+  entries: { highlights: { space_above: "0.05cm", space_between_items: "0.03cm" } },
+};

@@ -1,0 +1,62 @@
+name: worker
+
+on:
+  schedule:
+    - cron: "0 17 * * *" # 17:00 UTC = 22:30 IST
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Command to run (npm run jg -- <command>)
+        required: true
+        default: nightly
+        type: choice
+        options:
+          - nightly
+          - doctor
+          - doctor --llm
+          - resume:base
+
+# Never run two workers at once (they'd fight over caps and the same jobs).
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_URL_POOLED: ${{ secrets.DATABASE_URL_POOLED }}
+      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # Passed through env (not interpolated into the script) so input can't inject shell.
+      JG_COMMAND: ${{ inputs.command || 'nightly' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          pip install -r requirements.txt
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Run
+        run: npm run jg -- $JG_COMMAND

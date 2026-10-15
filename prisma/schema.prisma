@@ -1,6 +1,6 @@
-// JobGiant data model. SQLite has no native enums, so enum-like fields are
-// Strings; the allowed values are listed in the comment next to each field.
-// After editing: `npm run db:push` (applies to data/jobgiant.db + regenerates client).
+// JobGiant data model (Neon Postgres). Enum-like fields are Strings so new values
+// don't need a migration; the allowed values are listed next to each field.
+// After editing: `npm run db:migrate -- --name <what-changed>`.
 
 generator client {
   provider = "prisma-client"
@@ -8,7 +8,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model Company {
@@ -22,7 +22,7 @@ model Company {
   remotePolicy  String? // remote_first | hybrid | onsite | unknown
   indiaPresence Boolean?
   fundingStage  String? // pre_seed | seed | series_a | series_b | series_c_plus | public | bootstrapped
-  lastRoundUsd  Int?
+  lastRoundUsdM Float? // millions of USD
   lastRoundDate DateTime?
   investors     String?
   teamSize      Int?
@@ -67,7 +67,7 @@ model Job {
   lastSeen       DateTime  @default(now())
   closedAt       DateTime?
   fitScore       Float?
-  review         String? // JSON from the Claude fit review
+  review         Json? // output of the fit review
   status         String    @default("new") // new | shortlisted | tailored | applied | manual | skipped | closed
 
   resumes      Resume[]
@@ -83,11 +83,11 @@ model Resume {
   id             Int      @id @default(autoincrement())
   jobId          Int?
   job            Job?     @relation(fields: [jobId], references: [id])
-  pdfPath        String
-  yamlPath       String
+  pdfKey         String // object-storage key of the PDF
+  renderYaml     String? // the exact RenderCV input, for debugging layout
   coverageBefore Float?
   coverageAfter  Float?
-  diff           String? // JSON: which bullets were picked / rephrased
+  diff           Json? // which bullets were picked / rephrased
   createdAt      DateTime @default(now())
 
   applications Application[]
@@ -100,10 +100,10 @@ model Application {
   resumeId       Int?
   resume         Resume?   @relation(fields: [resumeId], references: [id])
   method         String // auto | manual
-  answers        String? // JSON of every answer sent
+  answers        Json? // every answer sent
   needsReview    Boolean   @default(false)
   submittedAt    DateTime?
-  screenshotPath String?
+  screenshotKey  String? // object-storage key
   outcome        String? // no_response | rejected | oa | interview | offer
   outcomeAt      DateTime?
   createdAt      DateTime  @default(now())
@@ -151,6 +151,14 @@ model Outreach {
   createdAt     DateTime  @default(now())
 }
 
+// Your profile and master resume (validated JSON), editable from the app.
+// Keys: "profile", "resume". Nothing personal lives in the repo.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
 // Every Claude response, keyed by a hash of (task, model, prompt version, input),
 // so re-running the pipeline never spends quota twice on the same input.
 model LlmCache {
@@ -158,7 +166,7 @@ model LlmCache {
   task          String
   model         String
   promptVersion String
-  response      String // JSON
+  response      Json
   createdAt     DateTime @default(now())
 }
 

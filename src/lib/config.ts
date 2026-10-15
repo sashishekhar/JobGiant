@@ -6,7 +6,7 @@ import { CONFIG_DIR } from "./paths";
 
 // ---------- config/profile.yaml : who you are + how to answer application forms ----------
 
-const ProfileSchema = z.object({
+export const ProfileSchema = z.object({
   name: z.string().min(1),
   email: z.email(),
   phone: z.string().min(8),
@@ -127,6 +127,5 @@ export function loadYaml<T extends z.ZodType>(relPath: string, schema: T): z.inf
   return parsed.data;
 }
 
-export const loadProfile = () => loadYaml("profile.yaml", ProfileSchema);
 export const loadFilters = () => loadYaml("filters.yaml", FiltersSchema);
 export const loadCompanies = () => loadYaml("companies.yaml", CompaniesSchema);

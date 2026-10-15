@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { currentMonth, prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { LLM_SANDBOX_DIR } from "@/lib/paths";
@@ -12,7 +13,9 @@ import { LLM_SANDBOX_DIR } from "@/lib/paths";
  * The single gateway to Claude. Every AI step in JobGiant calls `askClaude`.
  *
  * It shells out to the `claude` CLI in print mode (`claude -p`) so calls run on
- * your Claude Pro login instead of a paid API key. Each call:
+ * a Claude subscription instead of a paid API key: your local login when run on
+ * your machine, or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) in
+ * GitHub Actions. Each call:
  *  - replaces Claude Code's system prompt with ours and disables all tools
  *    (unless a task opts into WebSearch/WebFetch), keeping overhead ~1k tokens
  *  - forces a JSON answer that matches a zod schema (`--json-schema`)
@@ -133,7 +136,7 @@ export async function askClaude<T extends z.ZodType>(req: ClaudeRequest<T>): Pro
   if (useCache) {
     const hit = await prisma.llmCache.findUnique({ where: { key } });
     if (hit) {
-      const cached = req.schema.safeParse(JSON.parse(hit.response));
+      const cached = req.schema.safeParse(hit.response);
       if (cached.success) return cached.data;
     }
   }
@@ -167,11 +170,12 @@ export async function askClaude<T extends z.ZodType>(req: ClaudeRequest<T>): Pro
   log.info(`${req.task} (${model}/${effort}) ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
   const month = currentMonth();
+  const response = parsed.data as Prisma.InputJsonValue;
   await prisma.$transaction([
     prisma.llmCache.upsert({
       where: { key },
-      create: { key, task: req.task, model, promptVersion: req.promptVersion, response: JSON.stringify(parsed.data) },
-      update: { response: JSON.stringify(parsed.data), createdAt: new Date() },
+      create: { key, task: req.task, model, promptVersion: req.promptVersion, response },
+      update: { response, createdAt: new Date() },
     }),
     prisma.budget.upsert({
       where: { month },

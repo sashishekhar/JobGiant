@@ -1,22 +1,24 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import YAML from "yaml";
 import { VENV_DIR } from "@/lib/paths";
+import { putFile } from "@/lib/storage";
 
 const execFileAsync = promisify(execFile);
 
-/** RenderCV lives in the project's Python 3.12 venv (see README → Setup). */
+/** Project .venv locally (see README → Setup); plain `rendercv` on PATH in GitHub Actions. */
 export function rendercvBin(): string {
-  return process.platform === "win32"
-    ? path.join(VENV_DIR, "Scripts", "rendercv.exe")
-    : path.join(VENV_DIR, "bin", "rendercv");
+  const venvBin =
+    process.platform === "win32" ? path.join(VENV_DIR, "Scripts", "rendercv.exe") : path.join(VENV_DIR, "bin", "rendercv");
+  return fs.existsSync(venvBin) ? venvBin : "rendercv";
 }
 
 /**
- * Writes `<outDir>/<baseName>.yaml` and renders `<outDir>/<baseName>.pdf`
- * (plus the intermediate `.typ`, handy for debugging layout).
+ * Renders a RenderCV document to `<outDir>/<baseName>.pdf` (plus the `.yaml`
+ * input and intermediate `.typ`, handy for debugging layout).
  *
  * RenderCV quirks this works around:
  *  - relative output paths are resolved against the YAML's folder → always pass absolute paths
@@ -26,10 +28,11 @@ export function rendercvBin(): string {
 export async function renderPdf(doc: object, outDir: string, baseName: string) {
   const dir = path.resolve(outDir);
   fs.mkdirSync(dir, { recursive: true });
+  const yaml = YAML.stringify(doc, { lineWidth: 0 });
   const yamlPath = path.join(dir, `${baseName}.yaml`);
   const typPath = path.join(dir, `${baseName}.typ`);
   const pdfPath = path.join(dir, `${baseName}.pdf`);
-  fs.writeFileSync(yamlPath, YAML.stringify(doc, { lineWidth: 0 }));
+  fs.writeFileSync(yamlPath, yaml);
   fs.rmSync(pdfPath, { force: true });
 
   let output = "";
@@ -46,5 +49,17 @@ export async function renderPdf(doc: object, outDir: string, baseName: string) {
     output = `${e.stdout ?? ""}${e.stderr ?? e.message}`;
   }
   if (!fs.existsSync(pdfPath)) throw new Error(`RenderCV did not produce ${pdfPath}:\n${output}`);
-  return { yamlPath, pdfPath };
+  return { yaml, yamlPath, pdfPath };
+}
+
+/** Renders in a temp folder and uploads the PDF to object storage under `key`. */
+export async function renderAndUpload(doc: object, key: string) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jobgiant-render-"));
+  try {
+    const { yaml, pdfPath } = await renderPdf(doc, tmp, "resume");
+    await putFile(key, fs.readFileSync(pdfPath), "application/pdf");
+    return { key, yaml };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }

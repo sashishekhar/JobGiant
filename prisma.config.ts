@@ -1,12 +1,17 @@
+import fs from "node:fs";
 import { defineConfig } from "prisma/config";
 
-// SQLite file lives in data/ (gitignored). src/lib/db.ts uses the same path at runtime.
+// The Prisma CLI doesn't read .env on its own. Locally we load it; in GitHub
+// Actions and on Vercel the variables come from secrets.
+if (fs.existsSync(".env")) process.loadEnvFile(".env");
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: "file:./data/jobgiant.db",
+    // Migrations need the direct (non-pooled) connection.
+    url: process.env.DATABASE_URL,
   },
 });

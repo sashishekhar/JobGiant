@@ -1,0 +1,46 @@
+# Copy to master.yaml (gitignored) and replace with your own content.
+# Format reference: src/resume/master.ts
+
+summaries:
+  - id: default
+    text: Full-stack developer who ships products end-to-end.
+
+skills:
+  - label: Languages & Frontend
+    items: [TypeScript, React.js, Next.js]
+  - label: Backend & Databases
+    items: [Node.js, PostgreSQL]
+
+experience:
+  - id: job1
+    company: Example Co
+    position: Software Engineer
+    location: Remote
+    start: 2024-01
+    end: present
+    bullets:
+      - id: job1-a
+        text: Built X with Y, reducing Z by 40%.
+        skills: [TypeScript, PostgreSQL]
+
+projects:
+  - id: proj1
+    name: Project One
+    tagline: What it is in a few words
+    live: https://example.com
+    repo: https://github.com/you/project-one
+    stack: [Next.js, PostgreSQL]
+    bullets:
+      - id: proj1-a
+        text: What you built and the result.
+
+accomplishments:
+  - id: a1
+    text: Something you achieved.
+
+education:
+  - institution: Your College
+    degree: B.Tech
+    area: Computer Science
+    dates: 2022 – 2026
+    score: "CGPA: 8.0"

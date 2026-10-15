@@ -1,0 +1,132 @@
+import fs from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { z } from "zod";
+import { CONFIG_DIR } from "./paths";
+
+// ---------- config/profile.yaml : who you are + how to answer application forms ----------
+
+const ProfileSchema = z.object({
+  name: z.string().min(1),
+  email: z.email(),
+  phone: z.string().min(8),
+  location: z.string().min(1),
+  links: z
+    .object({
+      linkedin: z.url(),
+      github: z.url(),
+      leetcode: z.url().nullish(),
+      portfolio: z.url().nullish(),
+    })
+    .catchall(z.url().nullish()),
+  education: z.object({
+    degree: z.string(),
+    branch: z.string(),
+    college: z.string(),
+    graduation: z.string().nullish(), // "2026-06"; null = still studying / not set
+  }),
+  // Answers reused on every application form. Anything not listed here is a
+  // "new question" → Claude drafts it, you approve it once, it gets added here.
+  answers: z
+    .object({
+      years_of_experience: z.number().min(0),
+      notice_period: z.string(),
+      current_ctc: z.string(),
+      expected_ctc_inr_lpa: z.number().positive(),
+      expected_ctc_text: z.string(),
+      authorized_to_work_in_india: z.boolean(),
+      requires_sponsorship_outside_india: z.boolean(),
+      willing_to_relocate: z.string(),
+      how_did_you_hear: z.string(),
+      eeo_preference: z.string(),
+    })
+    .catchall(z.union([z.string(), z.number(), z.boolean()])),
+});
+
+// ---------- config/filters.yaml : what counts as a "good job" ----------
+
+const FiltersSchema = z.object({
+  salary: z.object({
+    min_base_inr_lpa: z.number().positive(),
+    contractor_min_inr_lpa: z.number().positive(),
+    ctc_to_base_ratio: z.number().gt(0).lte(1),
+  }),
+  roles: z.object({
+    my_yoe: z.number().min(0),
+    max_required_yoe: z.number().min(0),
+    stretch_required_yoe: z.number().min(0),
+    include_internships: z.boolean(),
+    include_titles: z.array(z.string()).min(1), // regexes, case-insensitive
+    exclude_titles: z.array(z.string()),
+  }),
+  location: z.object({
+    allowed_tiers: z.array(z.enum(["A", "B", "C", "D"])).min(1),
+    india_cities: z.union([z.literal("any"), z.array(z.string())]),
+  }),
+  freshness_days: z.number().int().positive(),
+  fit: z.object({
+    min_fit_for_auto_apply: z.number().min(1).max(10),
+    weights: z.record(z.string(), z.number()),
+  }),
+  caps: z.object({
+    applications_per_day: z.number().int().min(0),
+    per_company_per_30d: z.number().int().min(0),
+    outreach_sends_per_day: z.number().int().min(0),
+    claude_calls_per_night: z.number().int().positive(),
+    apify_usd_per_month: z.number().min(0),
+  }),
+  schedule: z.object({
+    nightly_time: z.string().regex(/^\d{2}:\d{2}$/),
+    outreach_window_ist: z.tuple([z.string(), z.string()]),
+  }),
+});
+
+// ---------- config/companies.yaml : seed list, pay tiers, blocklist ----------
+
+const CompanySeedSchema = z.object({
+  name: z.string(),
+  domain: z.string().optional(),
+  ats: z
+    .object({
+      type: z.enum(["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "custom"]),
+      token: z.string().optional(),
+      url: z.url().optional(),
+    })
+    .optional(),
+  pay_tier: z.enum(["T1", "T2", "T3"]),
+  verified: z.boolean().default(false), // you confirmed the pay band yourself
+  notes: z.string().optional(),
+});
+
+const CompaniesSchema = z.object({
+  companies: z.array(CompanySeedSchema).default([]),
+  blocklist: z.object({
+    service_companies: z.array(z.string()),
+    agency_phrases: z.array(z.string()),
+  }),
+});
+
+export type Profile = z.infer<typeof ProfileSchema>;
+export type Filters = z.infer<typeof FiltersSchema>;
+export type Companies = z.infer<typeof CompaniesSchema>;
+export type CompanySeed = z.infer<typeof CompanySeedSchema>;
+
+export class ConfigError extends Error {}
+
+/** Read a YAML file from config/ and validate it; throws ConfigError with a readable message. */
+export function loadYaml<T extends z.ZodType>(relPath: string, schema: T): z.infer<T> {
+  const file = path.join(CONFIG_DIR, relPath);
+  if (!fs.existsSync(file)) {
+    const example = relPath.replace(/\.yaml$/, ".example.yaml");
+    throw new ConfigError(`Missing config/${relPath} — copy config/${example} and fill it in.`);
+  }
+  const parsed = schema.safeParse(YAML.parse(fs.readFileSync(file, "utf8")));
+  if (!parsed.success) {
+    throw new ConfigError(`config/${relPath} is invalid:\n${z.prettifyError(parsed.error)}`);
+  }
+  return parsed.data;
+}
+
+export const loadProfile = () => loadYaml("profile.yaml", ProfileSchema);
+export const loadFilters = () => loadYaml("filters.yaml", FiltersSchema);
+export const loadCompanies = () => loadYaml("companies.yaml", CompaniesSchema);

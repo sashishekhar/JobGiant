@@ -1,0 +1,178 @@
+// JobGiant data model. SQLite has no native enums, so enum-like fields are
+// Strings; the allowed values are listed in the comment next to each field.
+// After editing: `npm run db:push` (applies to data/jobgiant.db + regenerates client).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Company {
+  id            Int       @id @default(autoincrement())
+  name          String
+  domain        String?   @unique
+  careersUrl    String?
+  atsType       String? // greenhouse | lever | ashby | workable | smartrecruiters | recruitee | custom
+  atsToken      String?
+  hqCountry     String?
+  remotePolicy  String? // remote_first | hybrid | onsite | unknown
+  indiaPresence Boolean?
+  fundingStage  String? // pre_seed | seed | series_a | series_b | series_c_plus | public | bootstrapped
+  lastRoundUsd  Int?
+  lastRoundDate DateTime?
+  investors     String?
+  teamSize      Int?
+  payTier       String? // T1 | T2 | T3  (see config/companies.yaml)
+  blocked       Boolean   @default(false) // service company / agency / your choice
+  radarScore    Float?
+  source        String // seed | radar | ats_probe | manual | job_source
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  jobs    Job[]
+  people  Person[]
+
+  @@index([atsType, atsToken])
+}
+
+model Job {
+  id             Int       @id @default(autoincrement())
+  companyId      Int
+  company        Company   @relation(fields: [companyId], references: [id])
+  source         String // greenhouse | lever | ashby | ... | apify_naukri | apify_linkedin | gmail_alert
+  sourceJobId    String
+  title          String
+  url            String
+  applyUrl       String?
+  locationRaw    String?
+  locationTier   String? // A | B | C | D | X
+  engagement     String? // fte | eor | contractor
+  salaryMin      Float?
+  salaryMax      Float?
+  currency       String?
+  salaryPeriod   String? // year | month | hour
+  baseInrEst     Float? // best estimate of annual base in INR
+  salaryStatus   String? // confirmed_pass | likely_pass | unknown | fail
+  salaryEvidence String?
+  yoeMin         Float?
+  yoeMax         Float?
+  jdText         String
+  jdHash         String
+  postedAt       DateTime?
+  firstSeen      DateTime  @default(now())
+  lastSeen       DateTime  @default(now())
+  closedAt       DateTime?
+  fitScore       Float?
+  review         String? // JSON from the Claude fit review
+  status         String    @default("new") // new | shortlisted | tailored | applied | manual | skipped | closed
+
+  resumes      Resume[]
+  applications Application[]
+  outreach     Outreach[]
+
+  @@unique([source, sourceJobId])
+  @@index([status])
+  @@index([jdHash])
+}
+
+model Resume {
+  id             Int      @id @default(autoincrement())
+  jobId          Int?
+  job            Job?     @relation(fields: [jobId], references: [id])
+  pdfPath        String
+  yamlPath       String
+  coverageBefore Float?
+  coverageAfter  Float?
+  diff           String? // JSON: which bullets were picked / rephrased
+  createdAt      DateTime @default(now())
+
+  applications Application[]
+}
+
+model Application {
+  id             Int       @id @default(autoincrement())
+  jobId          Int
+  job            Job       @relation(fields: [jobId], references: [id])
+  resumeId       Int?
+  resume         Resume?   @relation(fields: [resumeId], references: [id])
+  method         String // auto | manual
+  answers        String? // JSON of every answer sent
+  needsReview    Boolean   @default(false)
+  submittedAt    DateTime?
+  screenshotPath String?
+  outcome        String? // no_response | rejected | oa | interview | offer
+  outcomeAt      DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model Person {
+  id          Int      @id @default(autoincrement())
+  companyId   Int
+  company     Company  @relation(fields: [companyId], references: [id])
+  name        String
+  role        String?
+  sourceUrl   String?
+  linkedinUrl String?
+  createdAt   DateTime @default(now())
+
+  emails   EmailAddr[]
+  outreach Outreach[]
+}
+
+model EmailAddr {
+  id           Int     @id @default(autoincrement())
+  personId     Int
+  person       Person  @relation(fields: [personId], references: [id])
+  address      String  @unique
+  method       String // apollo | hunter | public | pattern
+  verification String? // verified | mx_only | catch_all | unknown | bounced
+  confidence   Float?
+}
+
+model Outreach {
+  id            Int       @id @default(autoincrement())
+  personId      Int
+  person        Person    @relation(fields: [personId], references: [id])
+  jobId         Int?
+  job           Job?      @relation(fields: [jobId], references: [id])
+  subject       String
+  body          String
+  gmailDraftId  String?
+  gmailThreadId String?
+  status        String    @default("queued") // queued | sent | replied | bounced | opted_out
+  sentAt        DateTime?
+  followupDue   DateTime?
+  followups     Int       @default(0)
+  repliedAt     DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+// Every Claude response, keyed by a hash of (task, model, prompt version, input),
+// so re-running the pipeline never spends quota twice on the same input.
+model LlmCache {
+  key           String   @id
+  task          String
+  model         String
+  promptVersion String
+  response      String // JSON
+  createdAt     DateTime @default(now())
+}
+
+// Monthly spend on free tiers, so we stop before a credit runs out.
+model Budget {
+  month         String @id // "2026-10"
+  apifyUsd      Float  @default(0)
+  apolloCredits Int    @default(0)
+  hunterCredits Int    @default(0)
+  claudeCalls   Int    @default(0)
+}
+
+model Suppression {
+  email     String   @id
+  reason    String
+  createdAt DateTime @default(now())
+}

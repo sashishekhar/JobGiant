@@ -1,0 +1,63 @@
+# Seed companies + pay tiers + blocklist. Safe to commit.
+#
+# pay_tier:
+#   T1 = known to pay ≥ ₹20 LPA BASE to new grads in India
+#   T2 = well-funded product startup known to pay 20L+ to early engineers
+#   T3 = unknown
+# Set `verified: true` only after you've checked the band yourself
+# (levels.fyi / AmbitionBox / Glassdoor). The seed list is filled in Phase 1.
+
+companies: []
+
+blocklist:
+  # Service-based companies are never considered. Matched case-insensitively against company names.
+  service_companies:
+    - TCS
+    - Tata Consultancy Services
+    - Infosys
+    - Wipro
+    - HCLTech
+    - HCL Technologies
+    - Tech Mahindra
+    - Cognizant
+    - Accenture
+    - Capgemini
+    - LTIMindtree
+    - L&T Technology Services
+    - Mphasis
+    - Hexaware
+    - Persistent Systems
+    - Coforge
+    - Birlasoft
+    - Zensar
+    - Cyient
+    - KPIT
+    - Tata Elxsi
+    - Happiest Minds
+    - Sonata Software
+    - Virtusa
+    - UST
+    - NTT DATA
+    - DXC Technology
+    - IBM Consulting
+    - Deloitte
+    - EY
+    - KPMG
+    - PwC
+    - Genpact
+    - Publicis Sapient
+    - Nagarro
+    - EPAM
+    - Globant
+    - Thoughtworks
+    - Infogain
+    - Sopra Steria
+  # Postings from staffing agencies / recruiters hiring "for a client"
+  agency_phrases:
+    - our client
+    - on behalf of our client
+    - for one of our clients
+    - staffing
+    - recruitment agency
+    - placement consultancy
+    - manpower

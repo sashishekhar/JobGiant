@@ -1,0 +1,30 @@
+# Copy to profile.yaml and fill in. profile.yaml is gitignored.
+
+name: Your Name
+email: you@example.com
+phone: "+91 90000 00000"
+location: Bengaluru, Karnataka, India
+
+links:
+  linkedin: https://www.linkedin.com/in/your-handle/
+  github: https://github.com/your-handle
+  leetcode: null
+  portfolio: null
+
+education:
+  degree: B.Tech
+  branch: Computer Science
+  college: Your College
+  graduation: "2026-06"
+
+answers:
+  years_of_experience: 0
+  notice_period: Immediate joiner
+  current_ctc: Not applicable (fresher)
+  expected_ctc_inr_lpa: 20
+  expected_ctc_text: Negotiable, in line with the role
+  authorized_to_work_in_india: true
+  requires_sponsorship_outside_india: true
+  willing_to_relocate: Yes — anywhere in India
+  how_did_you_hear: Company careers page
+  eeo_preference: Prefer not to say

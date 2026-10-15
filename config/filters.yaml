@@ -1,0 +1,71 @@
+# What counts as a "good job". Safe to commit (no personal data).
+
+salary:
+  min_base_inr_lpa: 20 # HARD floor — unknown salary never auto-applies
+  contractor_min_inr_lpa: 24 # contract roles have no PF/benefits and you handle tax
+  ctc_to_base_ratio: 0.8 # Indian "CTC" usually includes variable pay/ESOPs
+
+roles:
+  my_yoe: 0
+  max_required_yoe: 1 # JD minimum must be ≤ this...
+  stretch_required_yoe: 2 # ...or ≤ this if the fit score is high
+  include_internships: false
+  include_titles: # case-insensitive regexes
+    - software (development )?engineer
+    - \bsde\b
+    - \bswe\b
+    - developer
+    - full[- ]?stack
+    - front[- ]?end
+    - back[- ]?end
+    - new grad
+    - graduate
+    - engineer i\b
+    - associate software
+    - founding engineer
+    - member of technical staff
+    - product engineer
+  exclude_titles:
+    - senior
+    - \bsr\.?\b
+    - staff
+    - principal
+    - \blead\b
+    - manager
+    - director
+    - architect
+    - head of
+    - \bvp\b
+    - intern
+    - \bqa\b
+    - test(ing)? engineer
+    - support engineer
+    - sales
+    - data analyst
+
+location:
+  allowed_tiers: [A, B, C, D] # A remote-from-India, B India hybrid, C India onsite, D abroad with sponsorship
+  india_cities: any
+
+freshness_days: 14
+
+fit:
+  min_fit_for_auto_apply: 7
+  weights:
+    similarity: 0.35
+    skills: 0.25
+    fresher_friendly: 0.15
+    location: 0.10
+    salary_confidence: 0.10
+    freshness: 0.05
+
+caps:
+  applications_per_day: 15
+  per_company_per_30d: 2
+  outreach_sends_per_day: 15
+  claude_calls_per_night: 60
+  apify_usd_per_month: 4.5
+
+schedule:
+  nightly_time: "22:30"
+  outreach_window_ist: ["10:00", "12:30"]

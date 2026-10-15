@@ -1,0 +1,184 @@
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import { currentMonth, prisma } from "@/lib/db";
+import { logger } from "@/lib/log";
+import { LLM_SANDBOX_DIR } from "@/lib/paths";
+
+/**
+ * The single gateway to Claude. Every AI step in JobGiant calls `askClaude`.
+ *
+ * It shells out to the `claude` CLI in print mode (`claude -p`) so calls run on
+ * your Claude Pro login instead of a paid API key. Each call:
+ *  - replaces Claude Code's system prompt with ours and disables all tools
+ *    (unless a task opts into WebSearch/WebFetch), keeping overhead ~1k tokens
+ *  - forces a JSON answer that matches a zod schema (`--json-schema`)
+ *  - is cached in the LlmCache table, so identical inputs never cost quota twice
+ */
+
+const log = logger("claude");
+
+export type ClaudeModel = "sonnet" | "opus" | "haiku";
+export type ClaudeEffort = "low" | "medium" | "high";
+export type ClaudeTool = "WebSearch" | "WebFetch";
+
+export interface ClaudeRequest<T extends z.ZodType> {
+  /** Short id like "location.classify" — used for the cache key and logs. */
+  task: string;
+  /** Bump this whenever you change the prompt, so old cached answers are ignored. */
+  promptVersion: string;
+  system: string;
+  /** The user message; sent on stdin. */
+  input: string;
+  schema: T;
+  model?: ClaudeModel;
+  effort?: ClaudeEffort;
+  tools?: ClaudeTool[];
+  cache?: boolean;
+  timeoutMs?: number;
+}
+
+/** You hit the Pro plan's 5-hour or weekly limit. Callers should queue work for the next run. */
+export class ClaudeQuotaError extends Error {}
+/** Any other failure: CLI missing, bad output, schema mismatch, timeout. */
+export class ClaudeCallError extends Error {}
+
+const QUOTA_PATTERN = /usage limit|limit reached|rate.?limit|resets? (at|in)|weekly limit|out of extra usage/i;
+
+/** Locate the real claude.exe on Windows (spawning the npm .cmd shim would need a shell). */
+export function resolveClaudeBin(): string {
+  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
+  if (process.platform === "win32") {
+    const candidates = [
+      path.join(process.env.APPDATA ?? "", "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe"),
+      path.join(os.homedir(), ".local", "bin", "claude.exe"),
+    ];
+    const found = candidates.find((p) => fs.existsSync(p));
+    if (found) return found;
+  }
+  return "claude";
+}
+
+/** zod → JSON Schema, minus the `$schema` URL, which the CLI's validator can't resolve. */
+function toCliJsonSchema(schema: z.ZodType): string {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
+  return JSON.stringify(rest);
+}
+
+/** Environment for the child process, without the variables that would switch billing to the API. */
+function subscriptionEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.ANTHROPIC_API_KEY;
+  delete env.ANTHROPIC_AUTH_TOKEN;
+  return env;
+}
+
+interface CliResult {
+  is_error?: boolean;
+  result?: string;
+  structured_output?: unknown;
+  total_cost_usd?: number;
+}
+
+function runCli(args: string[], input: string, timeoutMs: number): Promise<CliResult> {
+  fs.mkdirSync(LLM_SANDBOX_DIR, { recursive: true });
+  return new Promise((resolve, reject) => {
+    const child = spawn(resolveClaudeBin(), args, {
+      cwd: LLM_SANDBOX_DIR,
+      env: subscriptionEnv(),
+      windowsHide: true,
+    });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new ClaudeCallError(`claude -p timed out after ${timeoutMs / 1000}s`));
+    }, timeoutMs);
+
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(new ClaudeCallError(`could not start claude CLI (${err.message}). Is Claude Code installed? Set CLAUDE_BIN in .env if needed.`));
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      try {
+        resolve(JSON.parse(stdout) as CliResult);
+      } catch {
+        const text = `${stdout}\n${stderr}`.trim();
+        const ErrorType = QUOTA_PATTERN.test(text) ? ClaudeQuotaError : ClaudeCallError;
+        reject(new ErrorType(`claude -p returned non-JSON output: ${text.slice(0, 500)}`));
+      }
+    });
+
+    child.stdin.end(input);
+  });
+}
+
+export async function askClaude<T extends z.ZodType>(req: ClaudeRequest<T>): Promise<z.infer<T>> {
+  const model = req.model ?? "sonnet";
+  const effort = req.effort ?? "low";
+  const tools = req.tools ?? [];
+  const useCache = req.cache ?? true;
+
+  const key = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([req.task, req.promptVersion, model, effort, tools, req.system, req.input]))
+    .digest("hex");
+
+  if (useCache) {
+    const hit = await prisma.llmCache.findUnique({ where: { key } });
+    if (hit) {
+      const cached = req.schema.safeParse(JSON.parse(hit.response));
+      if (cached.success) return cached.data;
+    }
+  }
+
+  const args = [
+    "-p",
+    "--system-prompt", req.system,
+    "--tools", tools.join(","), // "" = no tools at all
+    "--setting-sources", "", // ignore user/project settings, hooks, MCP servers
+    "--no-session-persistence",
+    "--model", model,
+    "--effort", effort,
+    "--output-format", "json",
+    "--json-schema", toCliJsonSchema(req.schema),
+  ];
+  if (tools.length) args.push("--allowedTools", tools.join(","));
+
+  const started = Date.now();
+  const out = await runCli(args, req.input, req.timeoutMs ?? 5 * 60_000);
+
+  if (out.is_error) {
+    const msg = out.result ?? "unknown error";
+    throw QUOTA_PATTERN.test(msg) ? new ClaudeQuotaError(msg) : new ClaudeCallError(msg);
+  }
+
+  const parsed = req.schema.safeParse(out.structured_output);
+  if (!parsed.success) {
+    throw new ClaudeCallError(`${req.task}: output didn't match schema:\n${z.prettifyError(parsed.error)}`);
+  }
+
+  log.info(`${req.task} (${model}/${effort}) ${((Date.now() - started) / 1000).toFixed(1)}s`);
+
+  const month = currentMonth();
+  await prisma.$transaction([
+    prisma.llmCache.upsert({
+      where: { key },
+      create: { key, task: req.task, model, promptVersion: req.promptVersion, response: JSON.stringify(parsed.data) },
+      update: { response: JSON.stringify(parsed.data), createdAt: new Date() },
+    }),
+    prisma.budget.upsert({
+      where: { month },
+      create: { month, claudeCalls: 1 },
+      update: { claudeCalls: { increment: 1 } },
+    }),
+  ]);
+
+  return parsed.data;
+}

@@ -1,0 +1,22 @@
+# deps / build
+node_modules/
+.venv/
+src/generated/
+.next/
+*.tsbuildinfo
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# runtime data: DB, generated resumes, screenshots, caches
+data/
+
+# personal config (contains your phone/email/answers) — templates are committed
+config/profile.yaml
+config/resume/master.yaml
+
+# OS / editor
+.DS_Store
+Thumbs.db

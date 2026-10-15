@@ -1,0 +1,49 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import YAML from "yaml";
+import { requireUser } from "@/auth";
+import { ConfigError } from "@/lib/config";
+import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
+import { saveSetting, type SettingName } from "@/lib/settings";
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export async function runWorkerAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  await requireUser();
+  const command = String(form.get("command"));
+  if (!WORKER_COMMANDS.includes(command as WorkerCommand)) return { ok: false, message: "Unknown command." };
+  try {
+    await startWorker(command as WorkerCommand);
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+  revalidatePath("/");
+  return { ok: true, message: `Started "${command}". It shows up below within a few seconds; refresh to update.` };
+}
+
+export async function saveSettingAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  await requireUser();
+  const name = String(form.get("name"));
+  if (name !== "profile" && name !== "resume") return { ok: false, message: "Unknown setting." };
+
+  let value: unknown;
+  try {
+    value = YAML.parse(String(form.get("yaml") ?? ""));
+  } catch (err) {
+    return { ok: false, message: `YAML syntax error: ${(err as Error).message}` };
+  }
+
+  try {
+    await saveSetting(name as SettingName, value);
+  } catch (err) {
+    if (err instanceof ConfigError) return { ok: false, message: err.message };
+    throw err;
+  }
+  revalidatePath("/");
+  revalidatePath("/settings");
+  return { ok: true, message: "Saved." };
+}

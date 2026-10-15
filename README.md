@@ -14,7 +14,7 @@ Personal job-hunting automation that runs in the cloud. Every night it:
 GitHub Actions (worker) ──► Neon Postgres (data) + Neon Object Storage (PDFs, screenshots)
   nightly cron + on-demand        ▲
                                   │
-Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone — in progress)
+Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone)
 ```
 
 - **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:30 IST. Any command can also be started by hand from the Actions tab.
@@ -23,7 +23,7 @@ Next.js PWA on Vercel ────────────┘   (dashboard, inst
 
 ## Stack
 
-TypeScript (Node 22, `tsx`) · Prisma 7 + Neon Postgres · Neon Object Storage (S3 API) · zod · RenderCV (Python) · GitHub Actions · Next.js PWA on Vercel (next)
+TypeScript (Node 22, `tsx`) · Prisma 7 + Neon Postgres · Neon Object Storage (S3 API) · zod · RenderCV (Python) · GitHub Actions · Next.js 16 + Auth.js + Tailwind (PWA on Vercel)
 
 ## Local setup
 
@@ -54,13 +54,18 @@ npm run jg -- nightly           # the scheduled run
 npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- resume:base       # render the untailored resume, upload it, print a link
+npm run dev                     # run the app locally (needs the app env vars)
 npm run db:migrate -- --name x  # after editing prisma/schema.prisma
 npm run typecheck
 ```
 
-## Cloud setup (GitHub Actions secrets)
+## Cloud setup
 
-`DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`
+**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`
+
+**Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN` (see `.env.example`).
+
+The app is a PWA: open it on a phone and use "Add to Home screen".
 
 ## Configuration
 
@@ -80,6 +85,8 @@ src/
   lib/              paths, env, config, db, settings, object storage, logging
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
   resume/           experience bank schema, RenderCV conversion, PDF rendering
+  app/              Next.js PWA: dashboard, settings editor, file links, login
+  auth.ts           GitHub sign-in limited to one account
 prisma/             schema + migrations
 config/             filters, companies, profile + resume templates
 .github/workflows/  the worker
@@ -89,7 +96,7 @@ config/             filters, companies, profile + resume templates
 
 - [x] Foundation: config, database, LLM gateway, resume rendering
 - [x] Cloud: Neon Postgres + Object Storage, GitHub Actions worker
-- [ ] Installable PWA dashboard on Vercel
+- [x] Installable PWA dashboard: login, worker runs, settings editor, resume link
 - [ ] Job aggregation (ATS APIs, remote boards, Apify, career pages)
 - [ ] Filtering and ranking + nightly Telegram digest
 - [ ] Resume tailoring

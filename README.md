@@ -2,7 +2,7 @@
 
 Personal job-hunting automation that runs in the cloud. Every night it:
 
-1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), remote job boards, LinkedIn / Indeed / Naukri / Glassdoor (open-source JobSpy) and Wellfound / Hirist / Internshala (Apify, within a monthly budget).
+1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), remote job boards, Indeed / Naukri (open-source JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify actors, within a monthly budget — LinkedIn and Glassdoor block GitHub's servers for JobSpy).
 2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base (or a stipend floor for internships); fresher-friendly full-time roles and engineering internships; no service companies.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
@@ -79,7 +79,7 @@ The app is a PWA: open it on a phone and use "Add to Home screen".
 |---|---|
 | `config/filters.yaml` (repo) | salary floor, title rules, location tiers, caps |
 | `config/companies.yaml` (repo) | seed companies, pay tiers, service-company blocklist |
-| `config/sources.yaml` (repo) | JobSpy searches (LinkedIn, Indeed, Naukri, Glassdoor) and Apify runs + monthly budget |
+| `config/sources.yaml` (repo) | JobSpy searches (Indeed, Naukri) and Apify runs (LinkedIn, Wellfound, Hirist, Internshala) with schedules and a monthly budget |
 | `Setting` "profile" (database) | contact info, links, answers for application forms — template: `config/profile.example.yaml` |
 | `Setting` "resume" (database) | experience bank the tailored resumes are built from — template: `config/resume/master.example.yaml` |
 
@@ -108,7 +108,7 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [x] Cloud: Neon Postgres + Object Storage, GitHub Actions worker
 - [x] Installable PWA dashboard: login, worker runs, settings editor, resume link
 - [x] Job aggregation: 58 company ATS boards + 5 remote job boards, nightly
-- [x] LinkedIn / Indeed / Naukri / Glassdoor (JobSpy) and Wellfound / Hirist / Internshala (Apify)
+- [x] Indeed / Naukri (JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify)
 - [ ] More sources: HN "Who is hiring", big-tech new-grad pages
 - [ ] Filtering and ranking + nightly Telegram digest
 - [ ] Resume tailoring

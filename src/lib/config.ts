@@ -113,15 +113,15 @@ const CompaniesSchema = z.object({
 
 const ApifyRunSchema = z.object({
   name: z.string(),
-  sources: z.array(z.enum(["wellfound", "hirist", "internshala", "instahyre", "cutshort"])).min(1),
-  max_rows: z.number().int().positive().max(200),
-  keywords: z.array(z.string().min(2)).min(1),
-  internships: z.boolean().optional(),
+  actor: z.string(), // "username~actor-name"
+  parser: z.enum(["india_feed", "linkedin"]),
+  every_days: z.number().int().min(1),
+  keywords: z.array(z.string().min(2)).optional(),
+  input: z.record(z.string(), z.unknown()),
 });
 
 const SourcesSchema = z.object({
   apify: z.object({
-    actor: z.string(),
     monthly_budget_usd: z.number().min(0),
     runs: z.array(ApifyRunSchema),
   }),

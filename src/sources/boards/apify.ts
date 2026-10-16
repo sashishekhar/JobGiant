@@ -1,14 +1,17 @@
 import { loadSources } from "@/lib/config";
 import { logger } from "@/lib/log";
+import { normalizeWorkplace } from "../ats/shared";
 import { htmlToText, parseDate, unique, withCountry } from "../text";
 import type { RawJob } from "../types";
 
 /**
- * Job sites that block open-source scrapers (Wellfound, Hirist, Internshala,
- * Instahyre, CutShort) through one Apify actor, "India Jobs Feed". Pay per row,
- * so every run is capped by `max_rows` and skipped entirely once the Apify
- * account's monthly usage reaches the budget. The account total is used (not
- * the run's own cost) because some boards bill through child actors.
+ * Job sites without a working open-source scraper, through paid Apify actors
+ * (configured in config/sources.yaml → apify.runs):
+ *  - "India Jobs Feed" for Wellfound, Hirist, Internshala, Instahyre, CutShort
+ *  - a LinkedIn jobs actor (LinkedIn blocks GitHub's servers for JobSpy)
+ * Pay per row, so each run has a row cap and a schedule (every_days), and all
+ * runs are skipped once the Apify account's monthly usage reaches the budget.
+ * The account total is used because some boards bill through child actors.
  *
  * Env: APIFY_TOKEN. Without it this source is skipped.
  */
@@ -78,6 +81,60 @@ export function parseFeed(items: FeedItem[]): RawJob[] {
     });
 }
 
+export interface LinkedInItem {
+  jobId: string;
+  jobTitle: string;
+  companyName?: string | null;
+  location?: string | null;
+  jobUrl?: string | null;
+  applyUrl?: string | null;
+  jobDescription?: string | null;
+  publishedAt?: string | null;
+  contractType?: string | null; // Full-time | Internship | Part-time
+  experienceLevel?: string | null; // Entry level | Associate | Mid-Senior level | Internship | Not Applicable
+  yearsOfExperience?: { years?: string }[] | null;
+  workType?: string | null;
+  salaryInfo?: string[] | null; // e.g. ["$1200000.00", "$2500000.00"] (symbol not reliable)
+  sector?: string | null;
+  dynamicFilterMatch?: boolean | null; // false = flagged by the actor's filters (e.g. recruiting agency)
+}
+
+/** Smallest "years" figure the posting asks for ("1-2", "3", "5+"). */
+function yearsAsked(entries: LinkedInItem["yearsOfExperience"]): RawJob["yoe"] {
+  const mins = (entries ?? []).map((e) => Number(e.years?.match(/\d+/)?.[0])).filter((n) => Number.isFinite(n));
+  return mins.length ? { min: Math.min(...mins) } : undefined;
+}
+
+export function parseLinkedIn(items: LinkedInItem[]): RawJob[] {
+  return items
+    .filter((i) => i.jobId && i.jobTitle && i.dynamicFilterMatch !== false)
+    .map((i) => {
+      const amounts = (i.salaryInfo ?? []).map((v) => Number(v.replace(/[^\d.]/g, ""))).filter((n) => n > 0);
+      return {
+        source: "linkedin",
+        sourceJobId: `li-${i.jobId}`, // same id format as JobSpy, so both find the same row
+        company: { name: (i.companyName || "Unknown").trim() },
+        title: i.jobTitle.trim(),
+        url: `https://www.linkedin.com/jobs/view/${i.jobId}`,
+        applyUrl: i.applyUrl ?? undefined,
+        locationRaw: withCountry(i.location, "India"), // searches are scoped to India
+        workplaceType: normalizeWorkplace(i.workType),
+        // Currency symbols from this actor aren't reliable, so keep numbers + raw text; ranking interprets them.
+        salary: amounts.length ? { min: Math.min(...amounts), max: Math.max(...amounts), raw: (i.salaryInfo ?? []).join(" – ") } : undefined,
+        jdText: htmlToText(i.jobDescription ?? ""),
+        postedAt: parseDate(i.publishedAt),
+        tags: unique([i.contractType, i.experienceLevel, i.sector]),
+        yoe: yearsAsked(i.yearsOfExperience),
+        level: i.experienceLevel ?? undefined,
+      };
+    });
+}
+
+const PARSERS: Record<"india_feed" | "linkedin", (items: never[]) => RawJob[]> = {
+  india_feed: parseFeed,
+  linkedin: parseLinkedIn,
+};
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const sep = path.includes("?") ? "&" : "?";
   const res = await fetch(`${API}${path}${sep}token=${process.env.APIFY_TOKEN}`, init);
@@ -98,7 +155,7 @@ interface ActorRun {
   defaultDatasetId: string;
 }
 
-async function runActor(actor: string, input: object): Promise<FeedItem[]> {
+async function runActor(actor: string, input: object): Promise<unknown[]> {
   let run = await api<ActorRun>(`/acts/${actor}/runs?waitForFinish=240`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -109,14 +166,11 @@ async function runActor(actor: string, input: object): Promise<FeedItem[]> {
   }
   if (run.status !== "SUCCEEDED") throw new Error(`run ${run.id} ended ${run.status}`);
   const res = await fetch(`${API}/datasets/${run.defaultDatasetId}/items?clean=true&format=json&token=${process.env.APIFY_TOKEN}`);
-  return (await res.json()) as FeedItem[];
+  return (await res.json()) as unknown[];
 }
 
-/** Rotate keywords night by night so the same budget covers more searches over a week. */
-function keywordForTonight(keywords: string[], now = new Date()): string {
-  const day = Math.floor(now.getTime() / 86_400_000);
-  return keywords[day % keywords.length]!;
-}
+/** Days since 1970, so "every N days" and keyword rotation are stable across runs. */
+const dayNumber = (now = new Date()) => Math.floor(now.getTime() / 86_400_000);
 
 export async function fetchApify(): Promise<RawJob[]> {
   if (!process.env.APIFY_TOKEN) {
@@ -124,23 +178,19 @@ export async function fetchApify(): Promise<RawJob[]> {
     return [];
   }
   const { apify } = loadSources();
+  const today = dayNumber();
   const jobs: RawJob[] = [];
   for (const run of apify.runs) {
+    if (today % run.every_days !== 0) continue; // not this run's night
     const used = await monthlyUsageUsd();
     if (used >= apify.monthly_budget_usd) {
       log.warn(`monthly budget reached ($${used.toFixed(2)} of $${apify.monthly_budget_usd}); skipping ${run.name}`);
       break;
     }
-    const keyword = keywordForTonight(run.keywords);
-    const items = await runActor(apify.actor, {
-      sources: run.sources,
-      keyword,
-      includeDetails: true,
-      maxTotalRows: run.max_rows,
-      ...(run.internships ? { internshalaMode: "internships" } : {}),
-    });
-    log.info(`${run.name} ("${keyword}"): ${items.length} rows`);
-    jobs.push(...parseFeed(items));
+    const keyword = run.keywords?.[today % run.keywords.length];
+    const items = await runActor(run.actor, keyword ? { ...run.input, keyword } : run.input);
+    log.info(`${run.name}${keyword ? ` ("${keyword}")` : ""}: ${items.length} rows`);
+    jobs.push(...PARSERS[run.parser](items as never[]));
   }
   log.info(`Apify usage this month: $${(await monthlyUsageUsd()).toFixed(2)} of $${apify.monthly_budget_usd}`);
   return jobs;

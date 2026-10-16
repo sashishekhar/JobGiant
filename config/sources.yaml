@@ -1,42 +1,66 @@
 # Search settings for job sites without a public API. Safe to commit.
 #
-# jobspy: open-source scraper (python-jobspy) for LinkedIn (guest, no login),
-# Indeed, Naukri and Glassdoor. Each search runs once per site per night.
+# jobspy: open-source scraper (python-jobspy) for Indeed and Naukri. It also
+# supports LinkedIn and Glassdoor, but both block GitHub's servers (LinkedIn
+# rate-limits at once, Glassdoor returns 403), so LinkedIn comes through Apify
+# below. Add them back here if the worker ever runs from a home connection.
 
 jobspy:
-  sites: [linkedin, indeed, naukri, glassdoor]
+  sites: [indeed, naukri]
   location: India
   hours_old: 48 # nightly run, with a day of overlap
   results_per_search: 25
-  linkedin_fetch_description: true # ~1s per LinkedIn job, but descriptions are needed for ranking
+  linkedin_fetch_description: true # only used if linkedin is listed in sites
   linkedin_pause_seconds: 20 # LinkedIn rate-limits fast; after a 429 it's skipped for the night
-  # `sites` on a search overrides the list above (LinkedIn only gets the most useful searches)
+  # `sites` on a search overrides the list above.
+  # Naukri shows a CAPTCHA when searched too often, so it only gets 4 searches a night.
   searches:
     - { term: "software engineer" }
     - { term: "full stack developer" }
-    - { term: "software engineer", remote: true, sites: [linkedin, indeed, glassdoor] }
-    - { term: "software engineer intern", job_type: internship, sites: [linkedin, indeed, glassdoor] }
-    # Naukri shows a CAPTCHA when searched too often, so it only gets 4 searches a night
-    - { term: "software developer", sites: [indeed, glassdoor] }
-    - { term: "frontend developer", sites: [indeed, glassdoor] }
-    - { term: "backend developer", sites: [indeed, glassdoor] }
-    - { term: "software engineer fresher", sites: [indeed, naukri] }
-    - { term: "full stack developer intern", job_type: internship, sites: [indeed, naukri] }
+    - { term: "software engineer fresher" }
+    - { term: "full stack developer intern", job_type: internship }
+    - { term: "software engineer", remote: true, sites: [indeed] }
+    - { term: "software engineer intern", job_type: internship, sites: [indeed] }
+    - { term: "software developer", sites: [indeed] }
+    - { term: "frontend developer", sites: [indeed] }
+    - { term: "backend developer", sites: [indeed] }
 
-# apify: sites that block open-source scrapers (Wellfound, Hirist, Internshala,
-# Instahyre, CutShort) via the "India Jobs Feed" actor. Pay per row (~$0.002 for
-# Wellfound/Hirist, ~$0.007 for Internshala). Runs stop once the Apify account's
-# usage this month reaches monthly_budget_usd (the free plan includes $5).
+# apify: sites without a working open-source scraper, through paid Apify actors.
+# Every run is skipped once the Apify account's usage this month reaches
+# monthly_budget_usd (the free plan includes $5; child actors are counted too).
+#   every_days: 1 = nightly, 3 = every third night
+#   keywords:   optional; one per run, rotating night by night (sent as the actor's "keyword")
+#   input:      passed to the actor as-is
 apify:
-  actor: getascraper~india-job-inventory-feed
   monthly_budget_usd: 4.5
   runs:
+    # LinkedIn blocks GitHub's servers for JobSpy. This actor bills a minimum of
+    # 150 rows (~$0.11) per run, so it runs every 3rd night over a 7-day window. ≈ $1.10/month
+    - name: linkedin
+      actor: cheap_scraper~linkedin-job-scraper
+      parser: linkedin
+      every_days: 3
+      input:
+        keyword: ["software engineer", "full stack developer"]
+        location: India
+        publishedAt: r604800 # last 7 days
+        experienceLevel: [internship, entry-level, associate]
+        jobTitleExclude: [senior, sr, staff, lead, principal, manager, director, architect]
+        excludeRecruitingAgencies: true
+        maxItems: 150
+
+    # Wellfound + Hirist (no extra per-board fee), ~$0.002/row. ≤ $2.40/month
     - name: startups
-      sources: [wellfound, hirist]
-      max_rows: 40 # ≈ $0.08 a night
-      keywords: ["software engineer", "full stack developer", "frontend developer", "backend developer", "software engineer fresher"] # one per night, rotating
+      actor: getascraper~india-job-inventory-feed
+      parser: india_feed
+      every_days: 1
+      keywords: ["software engineer", "full stack developer", "frontend developer", "backend developer", "software engineer fresher"]
+      input: { sources: [wellfound, hirist], includeDetails: true, maxTotalRows: 40 }
+
+    # Internshala internships, ~$0.007/row; most stipends are below the floor. ≈ $1/month
     - name: internships
-      sources: [internshala]
-      internships: true
-      max_rows: 5 # ≈ $0.035 a night; most Internshala stipends are below the floor
+      actor: getascraper~india-job-inventory-feed
+      parser: india_feed
+      every_days: 1
       keywords: ["web development", "software development", "full stack development"]
+      input: { sources: [internshala], internshalaMode: internships, includeDetails: true, maxTotalRows: 5 }

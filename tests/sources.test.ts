@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { parseAshby } from "@/sources/ats/ashby";
-import { parseFeed } from "@/sources/boards/apify";
+import { parseFeed, parseLinkedIn } from "@/sources/boards/apify";
 import { parseGreenhouse } from "@/sources/ats/greenhouse";
 import { parseLever } from "@/sources/ats/lever";
 import { parseHimalayas } from "@/sources/boards/himalayas";
@@ -106,5 +106,27 @@ describe("apify India jobs feed (Wellfound / Hirist / Internshala)", () => {
   it("reads Wellfound salaries as yearly", () => {
     const wf = jobs.find((j) => j.source === "wellfound" && j.salary?.max);
     if (wf) assert.equal(wf.salary?.period, "year");
+  });
+});
+
+describe("apify LinkedIn actor", () => {
+  const raw = json("apify-linkedin.json");
+  const jobs = parseLinkedIn(raw);
+  it("uses JobSpy's id format so both sources update the same job", () => {
+    assert.ok(jobs.length > 0);
+    for (const j of jobs) {
+      assert.equal(j.source, "linkedin");
+      assert.match(j.sourceJobId, /^li-\d+$/);
+      assert.match(j.url, /^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+$/);
+      assert.ok(j.jdText.length > 50);
+    }
+  });
+  it("skips rows the actor flagged (recruiting agencies)", () => {
+    const flagged = raw.filter((r: { dynamicFilterMatch?: boolean }) => r.dynamicFilterMatch === false).length;
+    assert.equal(jobs.length, raw.length - flagged);
+  });
+  it("carries seniority and years asked for the experience rule", () => {
+    assert.ok(jobs.some((j) => j.level));
+    for (const j of jobs) if (j.yoe) assert.ok(Number.isFinite(j.yoe.min));
   });
 });

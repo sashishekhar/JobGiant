@@ -1,6 +1,11 @@
 # Copy to master.yaml (gitignored) and replace with your own content.
 # Format reference: src/resume/master.ts
 
+# Limits for every generated resume (base and tailored)
+layout:
+  max_projects: 3
+  max_project_bullets: 3
+
 summaries:
   - id: default
     text: Full-stack developer who ships products end-to-end.

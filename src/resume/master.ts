@@ -51,7 +51,14 @@ const EducationSchema = z.object({
   score: z.string().optional(), // "CGPA: 7.6"
 });
 
+// Limits every generated resume must respect (base and tailored).
+const LayoutSchema = z.object({
+  max_projects: z.number().int().min(1).max(6).default(3),
+  max_project_bullets: z.number().int().min(1).max(8).default(3), // base resume; tailoring picks its own
+});
+
 export const MasterResumeSchema = z.object({
+  layout: LayoutSchema.default({ max_projects: 3, max_project_bullets: 3 }),
   summaries: z.array(z.object({ id: z.string(), text: z.string() })).min(1),
   skills: z.array(SkillGroupSchema).min(1),
   experience: z.array(ExperienceSchema).default([]),

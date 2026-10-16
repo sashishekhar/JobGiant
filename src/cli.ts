@@ -16,7 +16,7 @@ import { runRank } from "@/rank";
 import { probeCompany } from "@/sources/ats";
 import { mapLimit } from "@/sources/http";
 import { renderAndUpload } from "@/resume/render";
-import { toRenderCv } from "@/resume/rendercv";
+import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
@@ -114,10 +114,11 @@ program
   .command("resume:base")
   .description("render the untailored resume from your saved settings and upload it")
   .action(async () => {
-    const doc = toRenderCv(await getProfile(), await getMasterResume());
-    const { key, yaml } = await renderAndUpload(doc, "resumes/base/resume.pdf");
+    const [profile, master] = await Promise.all([getProfile(), getMasterResume()]);
+    const build = (level: number) => toRenderCv(profile, master, { compact: level });
+    const { key, yaml, pages, level } = await renderAndUpload(build, MAX_COMPACT_LEVEL, "resumes/base/resume.pdf");
     await prisma.resume.create({ data: { pdfKey: key, renderYaml: yaml } });
-    console.log(`✔ uploaded ${key}`);
+    console.log(`✔ uploaded ${key} (${pages} page${pages > 1 ? "s — still too long, trim the experience bank" : ""}, compaction level ${level})`);
     console.log(`  link (valid 1 hour): ${await signedUrl(key)}`);
   });
 

@@ -52,14 +52,34 @@ export async function renderPdf(doc: object, outDir: string, baseName: string) {
   return { yaml, yamlPath, pdfPath };
 }
 
-/** Renders in a temp folder and uploads the PDF to object storage under `key`. */
-export async function renderAndUpload(doc: object, key: string) {
+/** Pages in a PDF (RenderCV/Typst write a plain page tree, so /Count is reliable). */
+export function pdfPageCount(pdf: Buffer): number {
+  const text = pdf.toString("latin1");
+  const count = text.match(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)/)?.[1] ?? text.match(/\/Count\s+(\d+)/)?.[1];
+  return count ? Number(count) : (text.match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+}
+
+/**
+ * Renders `build(level)` at increasing compaction levels until it fits on one
+ * page (or levels run out). Returns the PDF bytes and what it took.
+ */
+export async function renderOnePage(build: (level: number) => object, maxLevel: number) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jobgiant-render-"));
   try {
-    const { yaml, pdfPath } = await renderPdf(doc, tmp, "resume");
-    await putFile(key, fs.readFileSync(pdfPath), "application/pdf");
-    return { key, yaml };
+    for (let level = 0; ; level++) {
+      const { yaml, pdfPath } = await renderPdf(build(level), tmp, "resume");
+      const pdf = fs.readFileSync(pdfPath);
+      const pages = pdfPageCount(pdf);
+      if (pages <= 1 || level >= maxLevel) return { pdf, yaml, pages, level };
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Renders (fitted to one page) and uploads the PDF to object storage under `key`. */
+export async function renderAndUpload(build: (level: number) => object, maxLevel: number, key: string) {
+  const { pdf, yaml, pages, level } = await renderOnePage(build, maxLevel);
+  await putFile(key, pdf, "application/pdf");
+  return { key, yaml, pages, level };
 }

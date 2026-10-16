@@ -7,7 +7,7 @@ import type { RawJob } from "@/sources/types";
  * elsewhere, stale). Anything ambiguous is kept for Phase 2's precise scoring.
  */
 
-export type DropReason = "title" | "blocked_company" | "agency" | "location" | "stale";
+export type DropReason = "title" | "experience" | "blocked_company" | "agency" | "location" | "stale";
 
 export interface PrefilterRules {
   include: RegExp[];
@@ -15,6 +15,7 @@ export interface PrefilterRules {
   blockedCompany: RegExp | null;
   agencyPhrases: string[];
   maxAgeDays: number;
+  maxRequiredYoe: number;
 }
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -31,6 +32,7 @@ export function buildRules(filters: Filters, companies: Companies): PrefilterRul
     agencyPhrases: companies.blocklist.agency_phrases.map((p) => p.toLowerCase()),
     // Ranking prefers fresh jobs; storage keeps a wider window so nothing open is lost.
     maxAgeDays: Math.max(30, filters.freshness_days * 2),
+    maxRequiredYoe: filters.roles.stretch_required_yoe,
   };
 }
 
@@ -58,10 +60,21 @@ export function locationLooksOk(job: RawJob): boolean {
   return SPONSORS_VISA.test(job.jdText); // onsite abroad only with sponsorship (tier D)
 }
 
+// ---------- experience ----------
+
+// Seniority labels from LinkedIn ("Mid-Senior level"), Himalayas ("Senior", "Manager"), ...
+const SENIOR_LEVEL = /\b(senior|director|executive|manager|lead|principal|staff)\b/i;
+
+export function experienceTooHigh(job: RawJob, maxRequiredYoe: number): boolean {
+  if (job.yoe?.min !== undefined && job.yoe.min > maxRequiredYoe) return true;
+  return Boolean(job.level && SENIOR_LEVEL.test(job.level));
+}
+
 // ---------- the gate ----------
 
 export function prefilter(job: RawJob, rules: PrefilterRules, now = new Date()): DropReason | null {
   if (!rules.include.some((r) => r.test(job.title)) || rules.exclude.some((r) => r.test(job.title))) return "title";
+  if (experienceTooHigh(job, rules.maxRequiredYoe)) return "experience";
   if (rules.blockedCompany?.test(job.company.name)) return "blocked_company";
   const jd = job.jdText.toLowerCase();
   if (rules.agencyPhrases.some((p) => jd.includes(p))) return "agency";

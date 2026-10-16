@@ -83,6 +83,8 @@ export async function ingestJobs(jobs: RawJob[], seenAt: Date): Promise<IngestRe
       jdHash: jdHash(job.jdText),
       postedAt: job.postedAt,
       engagement: detectEngagement(job),
+      yoeMin: job.yoe?.min,
+      yoeMax: job.yoe?.max,
     };
     const where = { source_sourceJobId: { source: job.source, sourceJobId: job.sourceJobId } };
     const existing = await prisma.job.findUnique({ where, select: { id: true, status: true } });

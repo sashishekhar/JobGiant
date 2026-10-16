@@ -62,6 +62,8 @@ const FiltersSchema = z.object({
   }),
   location: z.object({
     allowed_tiers: z.array(z.enum(["A", "B", "C", "D"])).min(1),
+    preferred: z.enum(["remote", "any"]),
+    office_roles_require_tier: z.array(z.enum(["T1", "T2", "T3"])),
     india_cities: z.union([z.literal("any"), z.array(z.string())]),
   }),
   freshness_days: z.number().int().positive(),
@@ -107,7 +109,44 @@ const CompaniesSchema = z.object({
   }),
 });
 
+// ---------- config/sources.yaml : searches for sites without a public API ----------
+
+const ApifyRunSchema = z.object({
+  name: z.string(),
+  sources: z.array(z.enum(["wellfound", "hirist", "internshala", "instahyre", "cutshort"])).min(1),
+  max_rows: z.number().int().positive().max(200),
+  keywords: z.array(z.string().min(2)).min(1),
+  internships: z.boolean().optional(),
+});
+
+const SourcesSchema = z.object({
+  apify: z.object({
+    actor: z.string(),
+    monthly_budget_usd: z.number().min(0),
+    runs: z.array(ApifyRunSchema),
+  }),
+  jobspy: z.object({
+    sites: z.array(z.enum(["linkedin", "indeed", "naukri", "glassdoor"])).min(1),
+    location: z.string(),
+    hours_old: z.number().int().positive(),
+    results_per_search: z.number().int().positive().max(100),
+    linkedin_fetch_description: z.boolean(),
+    linkedin_pause_seconds: z.number().min(0),
+    searches: z
+      .array(
+        z.object({
+          term: z.string().min(2),
+          remote: z.boolean().optional(),
+          job_type: z.enum(["fulltime", "internship", "contract"]).optional(),
+          sites: z.array(z.enum(["linkedin", "indeed", "naukri", "glassdoor"])).optional(),
+        }),
+      )
+      .min(1),
+  }),
+});
+
 export type Profile = z.infer<typeof ProfileSchema>;
+export type Sources = z.infer<typeof SourcesSchema>;
 export type Filters = z.infer<typeof FiltersSchema>;
 export type Companies = z.infer<typeof CompaniesSchema>;
 export type CompanySeed = z.infer<typeof CompanySeedSchema>;
@@ -130,3 +169,4 @@ export function loadYaml<T extends z.ZodType>(relPath: string, schema: T): z.inf
 
 export const loadFilters = () => loadYaml("filters.yaml", FiltersSchema);
 export const loadCompanies = () => loadYaml("companies.yaml", CompaniesSchema);
+export const loadSources = () => loadYaml("sources.yaml", SourcesSchema);

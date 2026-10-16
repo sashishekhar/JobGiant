@@ -2,11 +2,13 @@
 
 Personal job-hunting automation that runs in the cloud. Every night it:
 
-1. **Aggregates** SDE roles from public ATS job boards (Greenhouse, Lever, Ashby, …), remote job boards, and Naukri/LinkedIn (via Apify).
+1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), remote job boards, LinkedIn / Indeed / Naukri / Glassdoor (open-source JobSpy) and Wellfound / Hirist / Internshala (Apify, within a monthly budget).
 2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base (or a stipend floor for internships); fresher-friendly full-time roles and engineering internships; no service companies.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
 5. **Reaches out** to hiring managers at matching startups with short, personal emails.
+
+Auto-apply and auto-email each have an on/off switch in the app (`npm run jg -- automation` on the CLI); finding jobs and contacts always runs.
 
 ## Architecture
 
@@ -54,6 +56,7 @@ npm run jg -- nightly           # the scheduled run
 npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- fetch             # pull all sources, pre-filter, store
+npm run jg -- automation        # show / set the auto-apply and auto-email switches (--apply on|off --email on|off)
 npm run jg -- companies:probe "Name, Other"   # find a company's public ATS board
 npm run jg -- resume:base       # render the untailored resume, upload it, print a link
 npm run dev                     # run the app locally (needs the app env vars)
@@ -64,7 +67,7 @@ npm test                        # parsers (against recorded API responses) + fil
 
 ## Cloud setup
 
-**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`
+**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`
 
 **Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN` (see `.env.example`).
 
@@ -76,6 +79,7 @@ The app is a PWA: open it on a phone and use "Add to Home screen".
 |---|---|
 | `config/filters.yaml` (repo) | salary floor, title rules, location tiers, caps |
 | `config/companies.yaml` (repo) | seed companies, pay tiers, service-company blocklist |
+| `config/sources.yaml` (repo) | JobSpy searches (LinkedIn, Indeed, Naukri, Glassdoor) and Apify runs + monthly budget |
 | `Setting` "profile" (database) | contact info, links, answers for application forms — template: `config/profile.example.yaml` |
 | `Setting` "resume" (database) | experience bank the tailored resumes are built from — template: `config/resume/master.example.yaml` |
 
@@ -87,13 +91,14 @@ src/
   doctor.ts         setup checks
   lib/              paths, env, config, db, settings, object storage, logging
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
-  sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR)
+  sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   resume/           experience bank schema, RenderCV conversion, PDF rendering
   app/              Next.js PWA: dashboard, settings editor, file links, login
   auth.ts           GitHub sign-in limited to one account
 prisma/             schema + migrations
-config/             filters, companies, profile + resume templates
+config/             filters, companies, sources, profile + resume templates
+scripts/            jobspy_fetch.py (run by the JobSpy source)
 .github/workflows/  the worker
 ```
 
@@ -103,7 +108,8 @@ config/             filters, companies, profile + resume templates
 - [x] Cloud: Neon Postgres + Object Storage, GitHub Actions worker
 - [x] Installable PWA dashboard: login, worker runs, settings editor, resume link
 - [x] Job aggregation: 58 company ATS boards + 5 remote job boards, nightly
-- [ ] More sources: Naukri/LinkedIn via Apify, HN "Who is hiring", big-tech new-grad pages
+- [x] LinkedIn / Indeed / Naukri / Glassdoor (JobSpy) and Wellfound / Hirist / Internshala (Apify)
+- [ ] More sources: HN "Who is hiring", big-tech new-grad pages
 - [ ] Filtering and ranking + nightly Telegram digest
 - [ ] Resume tailoring
 - [ ] Auto-apply (Greenhouse, Lever, Ashby, Workable, SmartRecruiters)

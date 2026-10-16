@@ -58,6 +58,9 @@ roles:
 
 location:
   allowed_tiers: [A, B, C, D] # A remote-from-India, B India hybrid, C India onsite, D abroad with sponsorship
+  preferred: remote # remote roles rank first
+  # Hybrid/onsite roles only count at good companies: these pay tiers, or a confirmed salary pass
+  office_roles_require_tier: [T1, T2]
   india_cities: any
 
 freshness_days: 14

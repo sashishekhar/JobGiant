@@ -1,2 +1,3 @@
-# Python tools used by the worker (RenderCV renders resume PDFs).
-rendercv[full]==2.8
+# Python tools used by the worker.
+rendercv[full]==2.8   # resume PDFs
+python-jobspy==1.3.0  # LinkedIn / Indeed / Naukri / Glassdoor search

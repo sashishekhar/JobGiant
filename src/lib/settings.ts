@@ -39,3 +39,29 @@ export async function saveSetting(name: SettingName, value: unknown): Promise<vo
   const json = parsed.data as Prisma.InputJsonValue;
   await prisma.setting.upsert({ where: { key }, create: { key, value: json }, update: { value: json } });
 }
+
+// ---------- automation switches (toggled in the app) ----------
+
+/**
+ * Discovery (fetching jobs, finding contacts) always runs. These two switches
+ * only control the steps that act on your behalf: when off, applications wait
+ * in a review queue and emails stay as Gmail drafts.
+ */
+export const AutomationSchema = z.object({
+  autoApply: z.boolean().default(false),
+  autoEmail: z.boolean().default(false),
+});
+export type Automation = z.infer<typeof AutomationSchema>;
+
+const AUTOMATION_KEY = "automation";
+
+export async function getAutomation(): Promise<Automation> {
+  const row = await prisma.setting.findUnique({ where: { key: AUTOMATION_KEY } });
+  return AutomationSchema.parse(row?.value ?? {});
+}
+
+export async function setAutomation(patch: Partial<Automation>): Promise<Automation> {
+  const value = AutomationSchema.parse({ ...(await getAutomation()), ...patch });
+  await prisma.setting.upsert({ where: { key: AUTOMATION_KEY }, create: { key: AUTOMATION_KEY, value }, update: { value } });
+  return value;
+}

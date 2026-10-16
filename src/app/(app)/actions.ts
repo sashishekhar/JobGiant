@@ -5,7 +5,7 @@ import YAML from "yaml";
 import { requireUser } from "@/auth";
 import { ConfigError } from "@/lib/config";
 import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
-import { saveSetting, type SettingName } from "@/lib/settings";
+import { saveSetting, setAutomation, type SettingName } from "@/lib/settings";
 
 export interface ActionResult {
   ok: boolean;
@@ -46,4 +46,12 @@ export async function saveSettingAction(_prev: ActionResult | null, form: FormDa
   revalidatePath("/");
   revalidatePath("/settings");
   return { ok: true, message: "Saved." };
+}
+
+export async function setAutomationAction(form: FormData): Promise<void> {
+  await requireUser();
+  const key = String(form.get("key"));
+  if (key !== "autoApply" && key !== "autoEmail") return;
+  await setAutomation({ [key]: form.get("value") === "on" });
+  revalidatePath("/");
 }

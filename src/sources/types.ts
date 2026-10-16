@@ -25,4 +25,6 @@ export interface RawJob {
   jdText: string;
   postedAt?: Date;
   tags?: string[];
+  yoe?: { min?: number; max?: number }; // experience the posting asks for, when stated
+  level?: string; // seniority as the source labels it, e.g. "entry level", "mid-senior level"
 }

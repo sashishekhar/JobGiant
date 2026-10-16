@@ -46,6 +46,8 @@ export function parseHimalayas(data: { jobs?: HimalayasJob[] }): RawJob[] {
       jdText: htmlToText(j.description ?? ""),
       postedAt: parseDate(j.pubDate ? j.pubDate * 1000 : undefined),
       tags: unique([...(j.seniority ?? []), j.employmentType]),
+      // only when every listed level is senior ("Mid-level, Senior" is still worth a look)
+      level: j.seniority?.length && j.seniority.every((l) => /senior|manager|executive|director/i.test(l)) ? j.seniority.join(", ") : undefined,
     };
   });
 }

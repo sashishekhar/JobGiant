@@ -6,7 +6,7 @@ import YAML from "yaml";
 import { loadYaml } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { CONFIG_DIR } from "@/lib/paths";
-import { getMasterResume, getProfile, saveSetting, SETTINGS, type SettingName } from "@/lib/settings";
+import { getAutomation, getMasterResume, getProfile, saveSetting, setAutomation, SETTINGS, type SettingName } from "@/lib/settings";
 import { signedUrl } from "@/lib/storage";
 import { runDoctor } from "@/doctor";
 import { runFetch } from "@/pipeline/fetch";
@@ -81,6 +81,20 @@ program
     await prisma.resume.create({ data: { pdfKey: key, renderYaml: yaml } });
     console.log(`✔ uploaded ${key}`);
     console.log(`  link (valid 1 hour): ${await signedUrl(key)}`);
+  });
+
+program
+  .command("automation")
+  .description("show or change the auto-apply / auto-email switches (same as the toggles in the app)")
+  .option("--apply <on|off>", "turn auto-apply on or off")
+  .option("--email <on|off>", "turn auto-email on or off")
+  .action(async (opts: { apply?: string; email?: string }) => {
+    const toBool = (v?: string) => (v === undefined ? undefined : v === "on");
+    const patch = { autoApply: toBool(opts.apply), autoEmail: toBool(opts.email) };
+    const state = Object.values(patch).some((v) => v !== undefined)
+      ? await setAutomation(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)))
+      : await getAutomation();
+    console.log(`auto-apply: ${state.autoApply ? "ON" : "off"}   auto-email: ${state.autoEmail ? "ON" : "off"}`);
   });
 
 program

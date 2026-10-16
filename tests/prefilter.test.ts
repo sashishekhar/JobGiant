@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { loadCompanies, loadFilters } from "@/lib/config";
 import { detectEngagement } from "@/pipeline/engagement";
 import { buildRules, locationLooksOk, prefilter } from "@/pipeline/prefilter";
-import { companySlug, htmlToText } from "@/sources/text";
+import { companySlug, htmlToText, withCountry } from "@/sources/text";
 import type { RawJob } from "@/sources/types";
 
 const filters = loadFilters();
@@ -68,6 +68,13 @@ describe("location", () => {
   });
 });
 
+describe("experience", () => {
+  it("drops postings asking for more than the stretch limit", () => assert.equal(prefilter(job({ yoe: { min: 4, max: 6 } }), rules), "experience"));
+  it("keeps fresher ranges", () => assert.equal(prefilter(job({ yoe: { min: 0, max: 2 } }), rules), null));
+  it("drops senior seniority labels", () => assert.equal(prefilter(job({ level: "Mid-Senior level" }), rules), "experience"));
+  it("keeps entry-level labels", () => assert.equal(prefilter(job({ level: "Entry level" }), rules), null));
+});
+
 describe("other drops", () => {
   it("blocks service companies", () => assert.equal(prefilter(job({ company: { name: "Infosys Limited" } }), rules), "blocked_company"));
   it("does not block lookalike names", () => assert.equal(prefilter(job({ company: { name: "Eyeglass Co" } }), rules), null));
@@ -86,6 +93,12 @@ describe("other drops", () => {
 describe("text helpers", () => {
   it("decodes entity-escaped HTML", () =>
     assert.equal(htmlToText("&lt;p&gt;Hi&amp;nbsp;there&lt;/p&gt;&lt;ul&gt;&lt;li&gt;A&lt;/li&gt;&lt;li&gt;B&lt;/li&gt;&lt;/ul&gt;"), "Hi there\n• A\n• B"));
+  it("makes the country explicit for single-country sources", () => {
+    assert.equal(withCountry("Gorakhpur", "India"), "Gorakhpur, India");
+    assert.equal(withCountry("Pune, India", "India"), "Pune, India");
+    assert.equal(withCountry(null, "India"), "India");
+    assert.ok(locationLooksOk(job({ locationRaw: withCountry("Vapi", "India") })));
+  });
   it("normalizes company names", () => {
     assert.equal(companySlug("Supabase, Inc."), "supabase");
     assert.equal(companySlug("Café Labs Pvt. Ltd."), "cafe-labs");

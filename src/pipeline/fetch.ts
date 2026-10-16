@@ -1,8 +1,9 @@
 import { loadCompanies, loadFilters } from "@/lib/config";
-import { prisma } from "@/lib/db";
+import { currentMonth, prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { fetchBoard } from "@/sources/ats";
 import { BOARDS } from "@/sources/boards";
+import { monthlyUsageUsd } from "@/sources/boards/apify";
 import { mapLimit } from "@/sources/http";
 import type { AtsType, RawJob } from "@/sources/types";
 import { closeMissing, closeStaleBoardJobs, ingestJobs, syncSeedCompanies } from "./ingest";
@@ -84,6 +85,7 @@ export async function runFetch(): Promise<SourceStats[]> {
     boardStats.push(stats);
   }
   const staleClosed = await closeStaleBoardJobs(BOARDS.map((b) => b.name), runStart);
+  await recordApifyUsage();
 
   const all = [...atsStats.values(), ...boardStats];
   for (const s of all) {
@@ -96,4 +98,16 @@ export async function runFetch(): Promise<SourceStats[]> {
   if (staleClosed) log.info(`closed ${staleClosed} board jobs unseen for 3 weeks`);
   log.info(`done in ${((Date.now() - runStart.getTime()) / 1000).toFixed(0)}s`);
   return all;
+}
+
+/** Keeps this month's Apify spend in the Budget table (shown in the app and digest). */
+async function recordApifyUsage(): Promise<void> {
+  if (!process.env.APIFY_TOKEN) return;
+  try {
+    const month = currentMonth();
+    const apifyUsd = await monthlyUsageUsd();
+    await prisma.budget.upsert({ where: { month }, create: { month, apifyUsd }, update: { apifyUsd } });
+  } catch (err) {
+    log.warn(`could not record Apify usage: ${(err as Error).message}`);
+  }
 }

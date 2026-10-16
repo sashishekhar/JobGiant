@@ -1,0 +1,42 @@
+# Search settings for job sites without a public API. Safe to commit.
+#
+# jobspy: open-source scraper (python-jobspy) for LinkedIn (guest, no login),
+# Indeed, Naukri and Glassdoor. Each search runs once per site per night.
+
+jobspy:
+  sites: [linkedin, indeed, naukri, glassdoor]
+  location: India
+  hours_old: 48 # nightly run, with a day of overlap
+  results_per_search: 25
+  linkedin_fetch_description: true # ~1s per LinkedIn job, but descriptions are needed for ranking
+  linkedin_pause_seconds: 20 # LinkedIn rate-limits fast; after a 429 it's skipped for the night
+  # `sites` on a search overrides the list above (LinkedIn only gets the most useful searches)
+  searches:
+    - { term: "software engineer" }
+    - { term: "full stack developer" }
+    - { term: "software engineer", remote: true, sites: [linkedin, indeed, glassdoor] }
+    - { term: "software engineer intern", job_type: internship, sites: [linkedin, indeed, glassdoor] }
+    # Naukri shows a CAPTCHA when searched too often, so it only gets 4 searches a night
+    - { term: "software developer", sites: [indeed, glassdoor] }
+    - { term: "frontend developer", sites: [indeed, glassdoor] }
+    - { term: "backend developer", sites: [indeed, glassdoor] }
+    - { term: "software engineer fresher", sites: [indeed, naukri] }
+    - { term: "full stack developer intern", job_type: internship, sites: [indeed, naukri] }
+
+# apify: sites that block open-source scrapers (Wellfound, Hirist, Internshala,
+# Instahyre, CutShort) via the "India Jobs Feed" actor. Pay per row (~$0.002 for
+# Wellfound/Hirist, ~$0.007 for Internshala). Runs stop once the Apify account's
+# usage this month reaches monthly_budget_usd (the free plan includes $5).
+apify:
+  actor: getascraper~india-job-inventory-feed
+  monthly_budget_usd: 4.5
+  runs:
+    - name: startups
+      sources: [wellfound, hirist]
+      max_rows: 40 # ≈ $0.08 a night
+      keywords: ["software engineer", "full stack developer", "frontend developer", "backend developer", "software engineer fresher"] # one per night, rotating
+    - name: internships
+      sources: [internshala]
+      internships: true
+      max_rows: 5 # ≈ $0.035 a night; most Internshala stipends are below the floor
+      keywords: ["web development", "software development", "full stack development"]

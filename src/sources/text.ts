@@ -58,3 +58,14 @@ export function parseDate(value: string | number | undefined | null): Date | und
 export function unique<T>(items: (T | null | undefined | false | "")[]): T[] {
   return [...new Set(items.filter(Boolean) as T[])];
 }
+
+/**
+ * For sources that only list jobs in one country (Naukri, Internshala, India
+ * searches on Indeed/LinkedIn, ...): make the country explicit, so small towns
+ * missing from any city list still count as that country.
+ */
+export function withCountry(location: string | null | undefined, country: string): string {
+  const loc = (location ?? "").trim();
+  if (!loc) return country;
+  return new RegExp(`\\b${country}\\b`, "i").test(loc) ? loc : `${loc}, ${country}`;
+}

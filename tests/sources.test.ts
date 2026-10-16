@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { parseAshby } from "@/sources/ats/ashby";
+import { parseFeed } from "@/sources/boards/apify";
 import { parseGreenhouse } from "@/sources/ats/greenhouse";
 import { parseLever } from "@/sources/ats/lever";
 import { parseHimalayas } from "@/sources/boards/himalayas";
 import { parseJobicy } from "@/sources/boards/jobicy";
+import { parseExperienceRange, parseJobSpy } from "@/sources/boards/jobspy";
 import { parseRemoteOk } from "@/sources/boards/remoteok";
 import { parseRemotive } from "@/sources/boards/remotive";
 import { parseWwr } from "@/sources/boards/wwr";
@@ -58,5 +60,51 @@ describe("job board parsers", () => {
     const jobs = parseWwr(fixture("wwr.xml"));
     assertWellFormed(jobs, "wwr");
     assert.ok(jobs.every((j) => !j.title.includes(": ") || j.company.name !== "Unknown"));
+  });
+});
+
+describe("jobspy (LinkedIn / Indeed / Naukri / Glassdoor)", () => {
+  const jobs = parseJobSpy(json("jobspy.json"));
+  it("keeps each site as the source", () => {
+    assert.ok(jobs.length > 0);
+    for (const j of jobs) assert.ok(["linkedin", "indeed", "naukri", "glassdoor"].includes(j.source), j.source);
+  });
+  it("produces usable jobs", () => {
+    for (const j of jobs) {
+      assert.ok(j.title && j.url && j.sourceJobId);
+      assert.ok(j.jdText.length > 0, `${j.source} has no text at all`);
+    }
+  });
+  it("parses Naukri experience ranges", () => {
+    assert.deepEqual(parseExperienceRange("0-2 Yrs"), { min: 0, max: 2 });
+    assert.deepEqual(parseExperienceRange("3+ Yrs"), { min: 3 });
+    assert.deepEqual(parseExperienceRange("Fresher"), { min: 0, max: 0 });
+    assert.equal(parseExperienceRange(null), undefined);
+  });
+});
+
+describe("apify India jobs feed (Wellfound / Hirist / Internshala)", () => {
+  const jobs = parseFeed(json("apify-feed.json"));
+  it("parses rows with the board as source", () => {
+    assert.ok(jobs.length > 0);
+    for (const j of jobs) {
+      assert.ok(["wellfound", "hirist", "internshala"].includes(j.source), j.source);
+      assert.ok(j.sourceJobId && j.title && j.company.name);
+      assert.match(j.url, /^https:\/\//);
+      assert.doesNotMatch(j.jdText, /<\/?(p|div|li|ul|br)\b/i);
+    }
+  });
+  it("names Internshala internships explicitly and reads monthly stipends", () => {
+    const interns = jobs.filter((j) => j.source === "internshala");
+    assert.ok(interns.length > 0);
+    for (const j of interns) {
+      assert.match(j.title, /intern/i);
+      assert.ok(j.tags?.includes("Internship"));
+      if (j.salary?.min) assert.equal(j.salary.period, "month");
+    }
+  });
+  it("reads Wellfound salaries as yearly", () => {
+    const wf = jobs.find((j) => j.source === "wellfound" && j.salary?.max);
+    if (wf) assert.equal(wf.salary?.period, "year");
   });
 });

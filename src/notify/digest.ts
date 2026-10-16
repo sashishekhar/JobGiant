@@ -29,7 +29,7 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   const month = new Date().toISOString().slice(0, 7);
 
   const [shortlist, unknownSalary, openJobs, applied, budget] = await Promise.all([
-    prisma.job.findMany({ where: { status: "shortlisted", closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
+    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
     prisma.job.findMany({
       where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 }, rankedAt: { gte: since } },
       orderBy: { score: "desc" },

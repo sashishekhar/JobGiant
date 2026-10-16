@@ -25,7 +25,7 @@ const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateSty
 
 export default async function HomePage() {
   const [shortlisted, jobs, applications, baseResume] = await Promise.all([
-    prisma.job.count({ where: { status: "shortlisted", closedAt: null } }),
+    prisma.job.count({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null } }),
     prisma.job.count({ where: { closedAt: null } }),
     prisma.application.count(),
     prisma.resume.findFirst({ where: { jobId: null }, orderBy: { createdAt: "desc" } }),

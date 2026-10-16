@@ -8,7 +8,7 @@
 const WORKFLOW_FILE = "worker.yml";
 
 /** Must match the `command` options in .github/workflows/worker.yml. */
-export const WORKER_COMMANDS = ["nightly", "doctor", "doctor --llm", "fetch", "rank", "digest", "resume:base"] as const;
+export const WORKER_COMMANDS = ["nightly", "doctor", "doctor --llm", "fetch", "rank", "tailor", "digest", "resume:base"] as const;
 export type WorkerCommand = (typeof WORKER_COMMANDS)[number];
 
 export interface WorkerRun {
@@ -53,9 +53,9 @@ export async function listWorkerRuns(limit = 5): Promise<WorkerRun[]> {
   }));
 }
 
-export async function startWorker(command: WorkerCommand): Promise<void> {
+export async function startWorker(command: WorkerCommand, jobId?: number): Promise<void> {
   await gh(`/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
     method: "POST",
-    body: JSON.stringify({ ref: "main", inputs: { command } }),
+    body: JSON.stringify({ ref: "main", inputs: { command, job_id: jobId ? String(jobId) : "" } }),
   });
 }

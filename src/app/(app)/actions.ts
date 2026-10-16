@@ -80,3 +80,12 @@ export async function markAppliedAction(form: FormData): Promise<void> {
   revalidatePath("/jobs");
   revalidatePath("/");
 }
+
+/** Starts the worker to tailor a resume for one job (takes a few minutes on GitHub). */
+export async function tailorJobAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("jobId"));
+  if (!Number.isInteger(id)) return;
+  await startWorker("tailor", id);
+  revalidatePath("/shortlist");
+}

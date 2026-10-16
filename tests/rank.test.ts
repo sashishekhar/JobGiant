@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { classifyLocation, type LocationInput } from "@/rank/location";
 import { inferMissing, judgeSalary, parseSalaryText, type SalaryFloors } from "@/rank/salary";
 import { fresherScore, needsEnrollment, wrongBatch, yearsRequired } from "@/rank/signals";
-import { canonicalSkills, skillsCoverage } from "@/rank/skills";
+import { canonicalSkills, skillsCoverage, techIn } from "@/rank/skills";
 
 const rates = { INR: 1, USD: 95, EUR: 107 };
 const floors: SalaryFloors = { minBaseInrLpa: 20, contractorMinInrLpa: 24, ctcToBaseRatio: 0.8, internMinStipendInrMonth: 50_000 };
@@ -115,6 +115,12 @@ describe("signals", () => {
 describe("skills", () => {
   const mine = canonicalSkills(["React.js", "Next.js", "TypeScript", "Node.js", "PostgreSQL", "Prisma ORM", "Tailwind CSS"]);
   it("maps your skill names onto canonical keys", () => assert.ok(mine.has("react") && mine.has("postgres") && mine.has("prisma")));
+  it("doesn't mistake English words for technologies", () => {
+    assert.deepEqual([...techIn("Work with the rest of the team to express ideas in Spring 2027.")], []);
+    assert.deepEqual([...techIn("Build REST APIs with Node.js and Express; Spring Boot experience a plus.")].sort(), ["express", "node", "rest", "spring"]);
+    assert.ok(techIn("RESTful services").has("rest"));
+    assert.ok(techIn("Express.js").has("express"));
+  });
   it("measures coverage", () => {
     assert.equal(skillsCoverage("We use React, Next.js and PostgreSQL.", "Frontend Engineer", mine), 1);
     assert.equal(skillsCoverage("Java, Spring Boot, Kafka", "Backend Engineer", mine), 0);

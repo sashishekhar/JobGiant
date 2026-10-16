@@ -59,17 +59,17 @@ describe("compaction levels (fit to one page)", () => {
     assert.equal(ps[0]!.highlights.length, 4);
     assert.equal(ps[1]!.highlights.length, 3);
   });
-  it("2-3: drop Coursework, then Problem Solving", () => {
-    assert.ok(!skillLabels(at(2)).includes("Coursework"));
-    assert.ok(skillLabels(at(2)).includes("Problem Solving"));
-    assert.deepEqual(skillLabels(at(3)), ["Frontend"]);
+  it("2 and 6: drop skill groups from the end (least relevant first)", () => {
+    assert.deepEqual(skillLabels(at(2)), ["Problem Solving", "Frontend"]);
+    assert.deepEqual(skillLabels(at(6)), ["Problem Solving"]);
   });
+  it("3: experience keeps 3 bullets", () => assert.equal(at(3).cv.sections.Experience[0]!.highlights.length, 3));
   it("4: education keeps only the degree", () => assert.equal(at(4).cv.sections.Education.length, 1));
   it("5: smaller font", () => assert.equal((at(5).design as { typography?: { font_size?: { body?: string } } }).typography?.font_size?.body, "9.5pt"));
-  it("6: experience 3 bullets", () => assert.equal(at(6).cv.sections.Experience[0]!.highlights.length, 3));
+  it("7: every project 2 bullets", () => assert.equal(projects(at(7))[0]!.highlights.length, 3));
   it("only drops lines, never rewrites them", () => {
     const all = JSON.stringify(at(0));
-    for (const p of projects(at(6))) for (const h of p.highlights) assert.ok(all.includes(JSON.stringify(h)));
+    for (const p of projects(at(7))) for (const h of p.highlights) assert.ok(all.includes(JSON.stringify(h)));
   });
 });
 

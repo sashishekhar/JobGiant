@@ -17,6 +17,7 @@ import { probeCompany } from "@/sources/ats";
 import { mapLimit } from "@/sources/http";
 import { renderAndUpload } from "@/resume/render";
 import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
+import { runTailor } from "@/resume/run";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
@@ -43,6 +44,17 @@ program
   .description("score every open job, have Claude review the best new ones, update the shortlist")
   .action(async () => {
     await runRank();
+  });
+
+program
+  .command("tailor")
+  .description("tailor resumes for shortlisted jobs without one (or one job with --job)")
+  .option("--job <id>", "tailor this job, whatever its status")
+  .option("--limit <n>", "at most this many jobs")
+  .action(async (opts: { job?: string; limit?: string }) => {
+    const jobId = opts.job ? Number(opts.job) : undefined;
+    if (opts.job && !Number.isInteger(jobId)) throw new Error("--job must be a job id (a number)");
+    await runTailor({ jobId, limit: opts.limit ? Number(opts.limit) : undefined });
   });
 
 program
@@ -78,6 +90,7 @@ program
       return;
     }
     const rankStats = await runRank();
+    await runTailor();
     await sendDigest({ fetch: fetchStats, rank: rankStats }).catch((err: Error) => console.warn(`digest failed: ${err.message}`));
   });
 

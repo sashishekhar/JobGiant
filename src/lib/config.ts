@@ -76,6 +76,11 @@ const FiltersSchema = z.object({
     review_batch_size: z.number().int().min(1).max(10),
     review_model: z.enum(["sonnet", "opus", "haiku"]),
   }),
+  tailoring: z.object({
+    per_night: z.number().int().min(0),
+    model: z.enum(["sonnet", "opus", "haiku"]),
+    effort: z.enum(["low", "medium", "high"]),
+  }),
   caps: z.object({
     applications_per_day: z.number().int().min(0),
     per_company_per_30d: z.number().int().min(0),

@@ -16,8 +16,13 @@ on:
           - doctor --llm
           - fetch
           - rank
+          - tailor
           - digest
           - resume:base
+      job_id:
+        description: Job id (only for tailor)
+        required: false
+        default: ""
 
 # Never run two workers at once (they'd fight over caps and the same jobs).
 concurrency:
@@ -43,6 +48,7 @@ jobs:
       APP_URL: ${{ secrets.APP_URL }}
       # Passed through env (not interpolated into the script) so input can't inject shell.
       JG_COMMAND: ${{ inputs.command || 'nightly' }}
+      JG_JOB_ID: ${{ inputs.job_id }}
     steps:
       - uses: actions/checkout@v5
 
@@ -66,4 +72,10 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Run
-        run: npm run jg -- $JG_COMMAND
+        run: |
+          if [ -n "$JG_JOB_ID" ]; then
+            [[ "$JG_JOB_ID" =~ ^[0-9]+$ ]] || { echo "job_id must be a number"; exit 1; }
+            npm run jg -- $JG_COMMAND --job "$JG_JOB_ID"
+          else
+            npm run jg -- $JG_COMMAND
+          fi

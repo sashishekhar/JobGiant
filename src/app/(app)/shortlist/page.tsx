@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
-import { dismissJobAction, markAppliedAction } from "../actions";
+import { dismissJobAction, markAppliedAction, tailorJobAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-type JobWithCompany = Prisma.JobGetPayload<{ include: { company: { select: { name: true; payTier: true } } } }>;
+type JobWithCompany = Prisma.JobGetPayload<{
+  include: { company: { select: { name: true; payTier: true } }; resumes: { select: { id: true }; take: 1 } };
+}>;
 interface ReviewLite {
   why_you?: string;
   red_flags?: string[];
@@ -60,6 +62,16 @@ function JobCard({ job }: { job: JobWithCompany }) {
         <a href={job.applyUrl ?? job.url} target="_blank" className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium active:bg-blue-700">
           Open
         </a>
+        {job.resumes.length ? (
+          <Link href={`/jobs/${job.id}/resume`} className="rounded-lg border border-emerald-800 px-3 py-1.5 text-sm text-emerald-300 hover:bg-emerald-950">
+            Resume
+          </Link>
+        ) : (
+          <form action={tailorJobAction}>
+            <input type="hidden" name="jobId" value={job.id} />
+            <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800">Tailor</button>
+          </form>
+        )}
         <form action={markAppliedAction}>
           <input type="hidden" name="jobId" value={job.id} />
           <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800">I applied</button>
@@ -74,9 +86,12 @@ function JobCard({ job }: { job: JobWithCompany }) {
 }
 
 export default async function ShortlistPage() {
-  const include = { company: { select: { name: true, payTier: true } } } as const;
+  const include = {
+    company: { select: { name: true, payTier: true } },
+    resumes: { select: { id: true }, orderBy: { createdAt: "desc" }, take: 1 },
+  } as const;
   const [shortlist, unknownSalary, awaiting, lastRanked] = await Promise.all([
-    prisma.job.findMany({ where: { status: "shortlisted", closedAt: null }, orderBy: { score: "desc" }, include }),
+    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null }, orderBy: { score: "desc" }, include }),
     prisma.job.findMany({
       where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 } },
       orderBy: { score: "desc" },

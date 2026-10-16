@@ -6,12 +6,12 @@
 // Technology terms we look for in descriptions, with spellings that mean the same thing.
 // Keys are canonical names; your verified skills are mapped onto these keys too.
 const TECH: Record<string, RegExp> = {
-  javascript: /\bjavascript\b|\bjs\b|\bes6\b/i,
+  javascript: /\bjavascript\b|(?<!\.)\bjs\b|\bes6\b/i, // "JS", but not the ".js" in Node.js
   typescript: /\btypescript\b|\bts\b/i,
   react: /\breact(\.js|js)?\b(?!\s*native)/i,
   nextjs: /\bnext(\.js|js)\b/i,
   node: /\bnode(\.js|js)?\b/i,
-  express: /\bexpress(\.js|js)?\b/i,
+  express: /\bexpress(\.js|js)\b|\b(node(\.js)?|mern)\b[^.]{0,20}\bexpress\b/i, // not the English verb
   html: /\bhtml5?\b/i,
   css: /\bcss3?\b/i,
   tailwind: /\btailwind\b/i,
@@ -24,7 +24,7 @@ const TECH: Record<string, RegExp> = {
   firebase: /\bfirebase\b/i,
   redis: /\bredis\b/i,
   graphql: /\bgraphql\b/i,
-  rest: /\brest(ful)?( apis?)?\b/i,
+  rest: /\brestful\b|\brest\s*(apis?|services?|endpoints?)\b/i, // not "the rest of"
   git: /\bgit(hub|lab)?\b/i,
   docker: /\bdocker\b/i,
   kubernetes: /\bkubernetes\b|\bk8s\b/i,
@@ -37,7 +37,7 @@ const TECH: Record<string, RegExp> = {
   flask: /\bflask\b/i,
   fastapi: /\bfastapi\b/i,
   java: /\bjava\b(?!script)/i,
-  spring: /\bspring( boot)?\b/i,
+  spring: /\bspring\s*boot\b|\bspring (framework|mvc|cloud)\b/i, // not the season
   kotlin: /\bkotlin\b/i,
   go: /\bgolang\b|\bgo\b(?= (developer|engineer|language|lang))/i,
   rust: /\brust\b/i,

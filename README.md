@@ -57,6 +57,7 @@ npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- fetch             # pull all sources, pre-filter, store
 npm run jg -- rank              # score jobs, Claude-review the best new ones, update the shortlist
+npm run jg -- tailor [--job id]  # tailored resumes for shortlisted jobs (or one job)
 npm run jg -- digest [--print]  # send (or print) the Telegram digest
 npm run jg -- telegram:setup    # find your TELEGRAM_CHAT_ID after messaging your bot
 npm run jg -- automation        # show / set the auto-apply and auto-email switches (--apply on|off --email on|off)
@@ -98,7 +99,7 @@ src/
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   rank/             location tiers, salary normalization (FX, CTC, stipends), signals, skills, Claude review, scoring
   notify/           Telegram digest
-  resume/           experience bank schema, RenderCV conversion, PDF rendering
+  resume/           experience bank, tailoring (proposal → validation → one-page render), RenderCV conversion
   app/              Next.js PWA: dashboard, settings editor, file links, login
   auth.ts           GitHub sign-in limited to one account
 prisma/             schema + migrations
@@ -116,7 +117,7 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [x] Indeed / Naukri (JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify)
 - [ ] More sources: HN "Who is hiring", big-tech new-grad pages
 - [x] Ranking: location tiers, salary/stipend floors, experience, enrollment and batch checks, duplicates, Claude fit review, shortlist + Telegram digest
-- [ ] Resume tailoring
+- [x] Resume tailoring: Claude selects/rephrases from the experience bank, every line validated against its source (no new numbers or technologies), one-page fit, before/after view
 - [ ] Auto-apply (Greenhouse, Lever, Ashby, Workable, SmartRecruiters)
 - [ ] Startup radar (funding news, YC, HN)
 - [ ] Hiring-manager outreach

@@ -81,6 +81,11 @@ ranking:
   review_batch_size: 5 # jobs per Claude call
   review_model: sonnet
 
+tailoring:
+  per_night: 10 # shortlisted jobs that get a tailored resume each night
+  model: sonnet # opus writes a little better but uses more of the Claude plan
+  effort: medium
+
 caps:
   applications_per_day: 15
   per_company_per_30d: 2

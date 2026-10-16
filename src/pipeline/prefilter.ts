@@ -1,0 +1,73 @@
+import type { Companies, Filters } from "@/lib/config";
+import type { RawJob } from "@/sources/types";
+
+/**
+ * Cheap, rule-based gate applied before anything is stored. It only removes
+ * jobs that clearly can't fit (wrong role, blocked company, clearly located
+ * elsewhere, stale). Anything ambiguous is kept for Phase 2's precise scoring.
+ */
+
+export type DropReason = "title" | "blocked_company" | "agency" | "location" | "stale";
+
+export interface PrefilterRules {
+  include: RegExp[];
+  exclude: RegExp[];
+  blockedCompany: RegExp | null;
+  agencyPhrases: string[];
+  maxAgeDays: number;
+}
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function buildRules(filters: Filters, companies: Companies): PrefilterRules {
+  const blocked = companies.blocklist.service_companies.map(escapeRegex);
+  const exclude = filters.roles.include_internships
+    ? filters.roles.exclude_titles.filter((p) => !p.includes("intern"))
+    : filters.roles.exclude_titles;
+  return {
+    include: filters.roles.include_titles.map((p) => new RegExp(p, "i")),
+    exclude: exclude.map((p) => new RegExp(p, "i")),
+    blockedCompany: blocked.length ? new RegExp(`(^|[^a-z])(${blocked.join("|")})([^a-z]|$)`, "i") : null,
+    agencyPhrases: companies.blocklist.agency_phrases.map((p) => p.toLowerCase()),
+    // Ranking prefers fresh jobs; storage keeps a wider window so nothing open is lost.
+    maxAgeDays: Math.max(30, filters.freshness_days * 2),
+  };
+}
+
+// ---------- location ----------
+
+const INDIA =
+  /\b(india|indian|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|new delhi|ncr|gurugram|gurgaon|noida|chennai|kolkata|ahmedabad|jaipur|kochi|trivandrum|thiruvananthapuram|indore|chandigarh|coimbatore|mysuru|mysore|bhubaneswar|nagpur|vadodara|surat|lucknow)\b/i;
+const OPEN_TO_ALL = /\b(anywhere|worldwide|global(ly)?|apac|asia|asia[- ]pacific|international|all countries)\b/i;
+const OTHER_PLACES =
+  /\b(us|usa|u\.s\.?|united states|americas?|north america|latam|latin america|canada|mexico|brazil|argentina|colombia|chile|peru|uk|u\.k\.|united kingdom|england|scotland|ireland|europe|european|eu|emea|cet|germany|france|spain|portugal|italy|netherlands|poland|romania|sweden|norway|denmark|finland|switzerland|austria|belgium|czech|czechia|hungary|greece|ukraine|serbia|croatia|bulgaria|israel|turkey|africa|nigeria|kenya|egypt|uae|dubai|saudi|qatar|singapore|japan|korea|china|hong kong|taiwan|philippines|vietnam|indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nepal|australia|new zealand|est|pst|cst|[a-z .]+,\s*(ca|ny|wa|tx|ma|il|co|ga|nc|va|or|fl|nj|pa|az|ut|mn|md|oh|mi|tn|dc))\b/i;
+const SPONSORS_VISA =
+  /\b(visa sponsorship (is )?(available|provided|offered)|(we|will|can) sponsor (your |a |the )?(work )?visa|relocation (assistance|support|package))\b/i;
+
+export function locationLooksOk(job: RawJob): boolean {
+  const restrictions = job.locationRestrictions ?? [];
+  if (restrictions.length) return restrictions.some((r) => INDIA.test(r) || OPEN_TO_ALL.test(r));
+
+  const loc = job.locationRaw.trim();
+  if (!loc) return true; // unknown: let Phase 2 decide
+  if (INDIA.test(loc) || OPEN_TO_ALL.test(loc)) return true;
+
+  const remote = job.workplaceType === "remote" || /\bremote\b/i.test(loc);
+  if (remote && !OTHER_PLACES.test(loc.replace(/\bremote\b/gi, ""))) return true; // plain "Remote"
+
+  return SPONSORS_VISA.test(job.jdText); // onsite abroad only with sponsorship (tier D)
+}
+
+// ---------- the gate ----------
+
+export function prefilter(job: RawJob, rules: PrefilterRules, now = new Date()): DropReason | null {
+  if (!rules.include.some((r) => r.test(job.title)) || rules.exclude.some((r) => r.test(job.title))) return "title";
+  if (rules.blockedCompany?.test(job.company.name)) return "blocked_company";
+  const jd = job.jdText.toLowerCase();
+  if (rules.agencyPhrases.some((p) => jd.includes(p))) return "agency";
+  // A company's own ATS board only lists open roles, however old; age matters for aggregator boards.
+  const fromAts = Boolean(job.company.atsType);
+  if (!fromAts && job.postedAt && now.getTime() - job.postedAt.getTime() > rules.maxAgeDays * 86_400_000) return "stale";
+  if (!locationLooksOk(job)) return "location";
+  return null;
+}

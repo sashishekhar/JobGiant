@@ -50,6 +50,7 @@ const FiltersSchema = z.object({
     min_base_inr_lpa: z.number().positive(),
     contractor_min_inr_lpa: z.number().positive(),
     ctc_to_base_ratio: z.number().gt(0).lte(1),
+    intern_min_stipend_inr_month: z.number().positive(),
   }),
   roles: z.object({
     my_yoe: z.number().min(0),

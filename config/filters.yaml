@@ -4,12 +4,13 @@ salary:
   min_base_inr_lpa: 20 # HARD floor — unknown salary never auto-applies
   contractor_min_inr_lpa: 24 # contract roles have no PF/benefits and you handle tax
   ctc_to_base_ratio: 0.8 # Indian "CTC" usually includes variable pay/ESOPs
+  intern_min_stipend_inr_month: 50000 # internships: monthly stipend floor (₹20 LPA base can't apply)
 
 roles:
   my_yoe: 0
   max_required_yoe: 1 # JD minimum must be ≤ this...
   stretch_required_yoe: 2 # ...or ≤ this if the fit score is high
-  include_internships: false
+  include_internships: true # engineering internships are collected, ranked and applied to like full-time roles
   include_titles: # case-insensitive regexes
     - software (development )?engineer
     - \bsde\b
@@ -25,10 +26,16 @@ roles:
     - founding engineer
     - member of technical staff
     - product engineer
+    - \b(ai|ml|llm|applied ai|genai) engineer\b
+    - forward[- ]deployed engineer
+    - platform engineer
+    # engineering internships (only used when include_internships is true)
+    - \b(software|sde|swe|engineering|developer|development|full[- ]?stack|front[- ]?end|back[- ]?end|web|ai|ml|tech)\b.*\bintern(ship)?\b
+    - \bintern(ship)?\b.*\b(software|sde|swe|engineering|developer|development|full[- ]?stack|front[- ]?end|back[- ]?end|web|ai|ml|tech)\b
   exclude_titles:
     - senior
     - \bsr\.?\b
-    - staff
+    - \bstaff\b
     - principal
     - \blead\b
     - manager
@@ -36,12 +43,18 @@ roles:
     - architect
     - head of
     - \bvp\b
-    - intern
+    - \bintern(ship)?\b
     - \bqa\b
     - test(ing)? engineer
     - support engineer
     - sales
     - data analyst
+    - \b(iii|iv)\b # level III/IV = several years in
+    - \b(sde|swe)[- ]?(3|4)\b
+    - \b(engineer|developer)[- ]?(3|4|5)\b
+    - \b(l[4-9]|ic[3-9])\b # level codes like L5, IC3
+    - \bsdet\b
+    - \bin test\b # test-automation roles
 
 location:
   allowed_tiers: [A, B, C, D] # A remote-from-India, B India hybrid, C India onsite, D abroad with sponsorship

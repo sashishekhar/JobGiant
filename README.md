@@ -3,7 +3,7 @@
 Personal job-hunting automation that runs in the cloud. Every night it:
 
 1. **Aggregates** SDE roles from public ATS job boards (Greenhouse, Lever, Ashby, …), remote job boards, and Naukri/LinkedIn (via Apify).
-2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base; fresher-friendly; no service companies.
+2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base (or a stipend floor for internships); fresher-friendly full-time roles and engineering internships; no service companies.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
 5. **Reaches out** to hiring managers at matching startups with short, personal emails.
@@ -53,10 +53,13 @@ npm run jg -- doctor --llm      # ...and make one real LLM call
 npm run jg -- nightly           # the scheduled run
 npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
+npm run jg -- fetch             # pull all sources, pre-filter, store
+npm run jg -- companies:probe "Name, Other"   # find a company's public ATS board
 npm run jg -- resume:base       # render the untailored resume, upload it, print a link
 npm run dev                     # run the app locally (needs the app env vars)
 npm run db:migrate -- --name x  # after editing prisma/schema.prisma
 npm run typecheck
+npm test                        # parsers (against recorded API responses) + filter rules
 ```
 
 ## Cloud setup
@@ -84,6 +87,8 @@ src/
   doctor.ts         setup checks
   lib/              paths, env, config, db, settings, object storage, logging
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
+  sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR)
+  pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   resume/           experience bank schema, RenderCV conversion, PDF rendering
   app/              Next.js PWA: dashboard, settings editor, file links, login
   auth.ts           GitHub sign-in limited to one account
@@ -97,7 +102,8 @@ config/             filters, companies, profile + resume templates
 - [x] Foundation: config, database, LLM gateway, resume rendering
 - [x] Cloud: Neon Postgres + Object Storage, GitHub Actions worker
 - [x] Installable PWA dashboard: login, worker runs, settings editor, resume link
-- [ ] Job aggregation (ATS APIs, remote boards, Apify, career pages)
+- [x] Job aggregation: 58 company ATS boards + 5 remote job boards, nightly
+- [ ] More sources: Naukri/LinkedIn via Apify, HN "Who is hiring", big-tech new-grad pages
 - [ ] Filtering and ranking + nightly Telegram digest
 - [ ] Resume tailoring
 - [ ] Auto-apply (Greenhouse, Lever, Ashby, Workable, SmartRecruiters)

@@ -13,6 +13,7 @@ datasource db {
 
 model Company {
   id            Int       @id @default(autoincrement())
+  slug          String    @unique // normalized name, e.g. "supabase" — how sources find the same company
   name          String
   domain        String?   @unique
   careersUrl    String?
@@ -49,12 +50,16 @@ model Job {
   url            String
   applyUrl       String?
   locationRaw    String?
+  workplaceType  String? // remote | hybrid | onsite (as stated by the source)
+  locationRestrictions String[] // countries a remote role is open to, when the source says
+  tags           String[]
   locationTier   String? // A | B | C | D | X
-  engagement     String? // fte | eor | contractor
+  engagement     String? // internship | contractor | eor | fte (null = not stated, usually full-time)
   salaryMin      Float?
   salaryMax      Float?
   currency       String?
   salaryPeriod   String? // year | month | hour
+  salaryRaw      String? // salary text as published, e.g. "$120k – $150k"
   baseInrEst     Float? // best estimate of annual base in INR
   salaryStatus   String? // confirmed_pass | likely_pass | unknown | fail
   salaryEvidence String?

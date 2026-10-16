@@ -14,6 +14,7 @@ on:
           - nightly
           - doctor
           - doctor --llm
+          - fetch
           - resume:base
 
 # Never run two workers at once (they'd fight over caps and the same jobs).

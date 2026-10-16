@@ -9,6 +9,9 @@ import { CONFIG_DIR } from "@/lib/paths";
 import { getMasterResume, getProfile, saveSetting, SETTINGS, type SettingName } from "@/lib/settings";
 import { signedUrl } from "@/lib/storage";
 import { runDoctor } from "@/doctor";
+import { runFetch } from "@/pipeline/fetch";
+import { probeCompany } from "@/sources/ats";
+import { mapLimit } from "@/sources/http";
 import { renderAndUpload } from "@/resume/render";
 import { toRenderCv } from "@/resume/rendercv";
 
@@ -25,12 +28,19 @@ program
   });
 
 program
+  .command("fetch")
+  .description("pull jobs from every source, filter out clear mismatches, store the rest")
+  .action(async () => {
+    const stats = await runFetch();
+    if (stats.every((s) => s.error && s.kept === 0)) process.exitCode = 1;
+  });
+
+program
   .command("nightly")
   .description("the scheduled run (fetch → rank → tailor → apply → outreach → digest, built up phase by phase)")
   .action(async () => {
-    // Until the pipeline steps exist, the nightly run verifies the setup.
-    const ok = await runDoctor({ liveLlm: false });
-    process.exitCode = ok ? 0 : 1;
+    const stats = await runFetch();
+    if (stats.every((s) => s.error && s.kept === 0)) process.exitCode = 1;
   });
 
 program
@@ -71,6 +81,28 @@ program
     await prisma.resume.create({ data: { pdfKey: key, renderYaml: yaml } });
     console.log(`✔ uploaded ${key}`);
     console.log(`  link (valid 1 hour): ${await signedUrl(key)}`);
+  });
+
+program
+  .command("companies:probe")
+  .description("find public Greenhouse/Lever/Ashby boards for company names (comma-separated or a .txt file, one per line)")
+  .argument("<names>", 'e.g. "Supabase, PostHog" or companies.txt')
+  .action(async (names: string) => {
+    const list = (fs.existsSync(names) ? fs.readFileSync(names, "utf8").split(/\r?\n/) : names.split(","))
+      .map((n) => n.trim())
+      .filter((n) => n && !n.startsWith("#"));
+    const found: string[] = [];
+    await mapLimit(list, 3, async (name) => {
+      const hits = await probeCompany(name);
+      const best = hits.sort((a, b) => b.total - a.total)[0];
+      console.log(
+        best
+          ? `✔ ${name.padEnd(28)} ${best.type}:${best.token} — ${best.total} jobs, ${best.indiaOrRemote} India/remote`
+          : `- ${name.padEnd(28)} no public board found`,
+      );
+      if (best) found.push(`  - { name: ${JSON.stringify(name)}, ats: { type: ${best.type}, token: ${best.token} }, pay_tier: T3 }`);
+    });
+    if (found.length) console.log(`\n# companies.yaml entries:\n${found.join("\n")}`);
   });
 
 program

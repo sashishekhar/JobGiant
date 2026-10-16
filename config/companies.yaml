@@ -5,9 +5,68 @@
 #   T2 = well-funded product startup known to pay 20L+ to early engineers
 #   T3 = unknown
 # Set `verified: true` only after you've checked the band yourself
-# (levels.fyi / AmbitionBox / Glassdoor). The seed list is filled in Phase 1.
+# (levels.fyi / AmbitionBox / Glassdoor). Tiers below are starting estimates, all unverified.
+# Add companies with `npm run jg -- companies:probe "Name, Other Name"`.
 
-companies: []
+companies:
+  - { name: "Stripe", ats: { type: greenhouse, token: stripe }, pay_tier: T1, notes: "India eng in Bengaluru" }
+  - { name: "Databricks", ats: { type: greenhouse, token: databricks }, pay_tier: T1, notes: "Bengaluru" }
+  - { name: "Rubrik", ats: { type: greenhouse, token: rubrik }, pay_tier: T1, notes: "Bengaluru" }
+  - { name: "Coinbase", ats: { type: greenhouse, token: coinbase }, pay_tier: T1, notes: "remote-first, hires in India" }
+  - { name: "Tower Research Capital", ats: { type: greenhouse, token: towerresearchcapital }, pay_tier: T1, notes: "Gurugram; HFT" }
+  - { name: "Graviton Research Capital", ats: { type: greenhouse, token: gravitonresearchcapital }, pay_tier: T1, notes: "Gurugram; HFT" }
+  - { name: "MongoDB", ats: { type: greenhouse, token: mongodb }, pay_tier: T2, notes: "Gurugram" }
+  - { name: "Okta", ats: { type: greenhouse, token: okta }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Zscaler", ats: { type: greenhouse, token: zscaler }, pay_tier: T2, notes: "Bengaluru/Mohali" }
+  - { name: "Twilio", ats: { type: greenhouse, token: twilio }, pay_tier: T2, notes: "Bengaluru, remote India" }
+  - { name: "Elastic", ats: { type: greenhouse, token: elastic }, pay_tier: T2, notes: "distributed" }
+  - { name: "Cloudflare", ats: { type: greenhouse, token: cloudflare }, pay_tier: T2 }
+  - { name: "GitLab", ats: { type: greenhouse, token: gitlab }, pay_tier: T2, notes: "all-remote" }
+  - { name: "Canonical", ats: { type: greenhouse, token: canonical }, pay_tier: T3, notes: "all-remote" }
+  - { name: "Grafana Labs", ats: { type: greenhouse, token: grafanalabs }, pay_tier: T2, notes: "remote" }
+  - { name: "Tailscale", ats: { type: greenhouse, token: tailscale }, pay_tier: T2, notes: "remote" }
+  - { name: "Vercel", ats: { type: greenhouse, token: vercel }, pay_tier: T2, notes: "remote" }
+  - { name: "PlanetScale", ats: { type: greenhouse, token: planetscale }, pay_tier: T2, notes: "remote" }
+  - { name: "Netlify", ats: { type: greenhouse, token: netlify }, pay_tier: T3, notes: "remote" }
+  - { name: "StackBlitz", ats: { type: greenhouse, token: stackblitz }, pay_tier: T3, notes: "remote" }
+  - { name: "Mozilla", ats: { type: greenhouse, token: mozilla }, pay_tier: T3, notes: "remote" }
+  - { name: "Wikimedia", ats: { type: greenhouse, token: wikimedia }, pay_tier: T3, notes: "remote" }
+  - { name: "Consensys", ats: { type: greenhouse, token: consensys }, pay_tier: T3, notes: "remote" }
+  - { name: "Mattermost", ats: { type: greenhouse, token: mattermost }, pay_tier: T3 }
+  - { name: "Sumo Logic", ats: { type: greenhouse, token: sumologic }, pay_tier: T3 }
+  - { name: "InMobi", ats: { type: greenhouse, token: inmobi }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Groww", ats: { type: greenhouse, token: groww }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Druva", ats: { type: greenhouse, token: druva }, pay_tier: T2, notes: "Pune" }
+  - { name: "Observe.AI", ats: { type: greenhouse, token: observeai }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "CRED", ats: { type: lever, token: cred }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Zeta", ats: { type: lever, token: zeta }, pay_tier: T2, notes: "Bengaluru/Hyderabad" }
+  - { name: "Meesho", ats: { type: lever, token: meesho }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Hevo Data", ats: { type: lever, token: hevodata }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Atlan", ats: { type: ashby, token: atlan }, pay_tier: T2, notes: "remote India" }
+  - { name: "Sarvam AI", ats: { type: ashby, token: sarvam }, pay_tier: T2, notes: "Bengaluru" }
+  - { name: "Composio", ats: { type: ashby, token: composio }, pay_tier: T2, notes: "Bengaluru/SF" }
+  - { name: "Polygon Labs", ats: { type: ashby, token: polygon-labs }, pay_tier: T3, notes: "remote" }
+  - { name: "Supabase", ats: { type: ashby, token: supabase }, pay_tier: T2, notes: "remote worldwide" }
+  - { name: "PostHog", ats: { type: ashby, token: posthog }, pay_tier: T2, notes: "remote" }
+  - { name: "Sentry", ats: { type: ashby, token: sentry }, pay_tier: T2 }
+  - { name: "Railway", ats: { type: ashby, token: railway }, pay_tier: T2, notes: "remote" }
+  - { name: "Render", ats: { type: ashby, token: render }, pay_tier: T2, notes: "remote" }
+  - { name: "Temporal", ats: { type: ashby, token: temporal }, pay_tier: T2, notes: "remote" }
+  - { name: "1Password", ats: { type: ashby, token: 1password }, pay_tier: T2, notes: "remote" }
+  - { name: "Replit", ats: { type: ashby, token: replit }, pay_tier: T2 }
+  - { name: "Linear", ats: { type: ashby, token: linear }, pay_tier: T2 }
+  - { name: "Airbyte", ats: { type: ashby, token: airbyte }, pay_tier: T3 }
+  - { name: "Docker", ats: { type: ashby, token: docker }, pay_tier: T3 }
+  - { name: "Zapier", ats: { type: ashby, token: zapier }, pay_tier: T3 }
+  - { name: "Oyster", ats: { type: ashby, token: oyster }, pay_tier: T3, notes: "remote" }
+  - { name: "Buffer", ats: { type: ashby, token: buffer }, pay_tier: T3, notes: "remote" }
+  - { name: "Alchemy", ats: { type: ashby, token: alchemy }, pay_tier: T2 }
+  - { name: "Mintlify", ats: { type: ashby, token: mintlify }, pay_tier: T2 }
+  - { name: "Coder", ats: { type: ashby, token: coder }, pay_tier: T3, notes: "remote" }
+  - { name: "Trigger.dev", ats: { type: ashby, token: triggerdev }, pay_tier: T3, notes: "remote" }
+  - { name: "Clerk", ats: { type: ashby, token: clerk }, pay_tier: T2, notes: "used in my projects" }
+  - { name: "Inngest", ats: { type: ashby, token: inngest }, pay_tier: T2, notes: "used in my projects" }
+  - { name: "Resend", ats: { type: ashby, token: resend }, pay_tier: T2, notes: "used in my projects" }
 
 blocklist:
   # Service-based companies are never considered. Matched case-insensitively against company names.
@@ -54,10 +113,13 @@ blocklist:
     - Sopra Steria
   # Postings from staffing agencies / recruiters hiring "for a client"
   agency_phrases:
-    - our client
     - on behalf of our client
     - for one of our clients
-    - staffing
+    - our client is a
+    - our client is looking
+    - hiring for our client
+    - staffing agency
+    - staffing firm
     - recruitment agency
     - placement consultancy
-    - manpower
+    - manpower consultancy

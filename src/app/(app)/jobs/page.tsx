@@ -4,6 +4,17 @@ import { prisma } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
+
+const SKIP_REASON: Record<string, string> = {
+  location: "not open to India",
+  location_unclear: "location unclear",
+  office_role_company: "office role, not a T1/T2 company",
+  salary_below_floor: "pay below floor",
+  experience: "asks for too much experience",
+  needs_enrollment: "needs current enrollment",
+  graduation_year: "for another graduating batch",
+  duplicate: "duplicate",
+};
 const DATE = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 function salaryText(job: { salaryMin: number | null; salaryMax: number | null; currency: string | null; salaryRaw: string | null }) {
@@ -22,7 +33,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   const [jobs, total, sources] = await Promise.all([
     prisma.job.findMany({
       where,
-      orderBy: [{ postedAt: { sort: "desc", nulls: "last" } }, { firstSeen: "desc" }],
+      orderBy: [{ score: { sort: "desc", nulls: "last" } }, { postedAt: { sort: "desc", nulls: "last" } }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       include: { company: { select: { name: true, payTier: true } } },
@@ -49,7 +60,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     <main className="space-y-4">
       <div className="flex items-baseline justify-between">
         <h1 className="text-lg font-semibold">Open jobs</h1>
-        <span className="text-xs text-slate-500">{total} matching · ranking arrives in the next phase</span>
+        <span className="text-xs text-slate-500">{total} matching · best score first</span>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -85,6 +96,10 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   )}
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                  {job.fitScore !== null && <span className="text-emerald-400">fit {job.fitScore}/10</span>}
+                  {job.eligibility && job.eligibility !== "ok" && (
+                    <span className="text-amber-400/80">{SKIP_REASON[job.eligibility] ?? job.eligibility}</span>
+                  )}
                   <span>{job.locationRaw ?? "location not listed"}</span>
                   {salary && <span className="text-emerald-400">{salary}</span>}
                   <span>{job.source}</span>

@@ -71,6 +71,11 @@ const FiltersSchema = z.object({
     min_fit_for_auto_apply: z.number().min(1).max(10),
     weights: z.record(z.string(), z.number()),
   }),
+  ranking: z.object({
+    reviews_per_night: z.number().int().min(0),
+    review_batch_size: z.number().int().min(1).max(10),
+    review_model: z.enum(["sonnet", "opus", "haiku"]),
+  }),
   caps: z.object({
     applications_per_day: z.number().int().min(0),
     per_company_per_30d: z.number().int().min(0),

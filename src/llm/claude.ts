@@ -169,20 +169,25 @@ export async function askClaude<T extends z.ZodType>(req: ClaudeRequest<T>): Pro
 
   log.info(`${req.task} (${model}/${effort}) ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
+  // Bookkeeping must never cost us an answer we already have.
   const month = currentMonth();
   const response = parsed.data as Prisma.InputJsonValue;
-  await prisma.$transaction([
-    prisma.llmCache.upsert({
-      where: { key },
-      create: { key, task: req.task, model, promptVersion: req.promptVersion, response },
-      update: { response, createdAt: new Date() },
-    }),
-    prisma.budget.upsert({
+  try {
+    await prisma.budget.upsert({
       where: { month },
       create: { month, claudeCalls: 1 },
       update: { claudeCalls: { increment: 1 } },
-    }),
-  ]);
+    });
+    if (useCache) {
+      await prisma.llmCache.upsert({
+        where: { key },
+        create: { key, task: req.task, model, promptVersion: req.promptVersion, response },
+        update: { response, createdAt: new Date() },
+      });
+    }
+  } catch (err) {
+    log.warn(`${req.task}: could not record the call: ${(err as Error).message.split("\n").slice(-2).join(" ").slice(0, 300)}`);
+  }
 
   return parsed.data;
 }

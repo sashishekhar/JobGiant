@@ -1,0 +1,83 @@
+import { prisma } from "@/lib/db";
+import { logger } from "@/lib/log";
+import type { SourceStats } from "@/pipeline/fetch";
+import type { RankStats } from "@/rank";
+import { escapeHtml, sendTelegram, telegramConfigured } from "./telegram";
+
+/**
+ * The nightly Telegram message: what's new on the shortlist, good fits with
+ * unknown pay, and whether every source and budget is healthy.
+ */
+
+const log = logger("digest");
+const DIGEST_KEY = "digest";
+
+async function lastSentAt(): Promise<Date | null> {
+  const row = await prisma.setting.findUnique({ where: { key: DIGEST_KEY } });
+  const at = (row?.value as { lastSentAt?: string } | null)?.lastSentAt;
+  return at ? new Date(at) : null;
+}
+
+function jobLine(j: { title: string; url: string; fitScore: number | null; salaryEvidence: string | null; company: { name: string } }) {
+  const fit = j.fitScore !== null ? ` · fit ${j.fitScore}` : "";
+  return `• <a href="${escapeHtml(j.url)}">${escapeHtml(j.title)}</a> — ${escapeHtml(j.company.name)}${fit}\n   <i>${escapeHtml(j.salaryEvidence ?? "")}</i>`;
+}
+
+export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats } = {}): Promise<string> {
+  const since = (await lastSentAt()) ?? new Date(Date.now() - 86_400_000);
+  const include = { company: { select: { name: true } } } as const;
+  const month = new Date().toISOString().slice(0, 7);
+
+  const [shortlist, unknownSalary, openJobs, applied, budget] = await Promise.all([
+    prisma.job.findMany({ where: { status: "shortlisted", closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
+    prisma.job.findMany({
+      where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 }, rankedAt: { gte: since } },
+      orderBy: { score: "desc" },
+      take: 5,
+      include,
+    }),
+    prisma.job.count({ where: { closedAt: null } }),
+    prisma.application.count(),
+    prisma.budget.findUnique({ where: { month } }),
+  ]);
+  const fresh = shortlist.filter((j) => j.firstSeen >= since || (j.rankedAt && j.rankedAt >= since && j.fitScore !== null));
+
+  const lines: string[] = ["<b>JobGiant — nightly digest</b>"];
+  lines.push(`Shortlisted: <b>${shortlist.length}</b> · open jobs: ${openJobs} · applied: ${applied}`);
+
+  if (shortlist.length) {
+    lines.push("", fresh.length ? `<b>New on the shortlist (${fresh.length})</b>` : "<b>Shortlist</b>");
+    for (const j of (fresh.length ? fresh : shortlist).slice(0, 10)) lines.push(jobLine(j));
+  } else {
+    lines.push("", "Nothing passes every rule tonight.");
+  }
+
+  if (unknownSalary.length) {
+    lines.push("", "<b>Good fit, salary not listed</b>");
+    for (const j of unknownSalary) lines.push(jobLine(j));
+  }
+
+  if (run.fetch) {
+    const created = run.fetch.reduce((n, s) => n + s.created, 0);
+    const failing = run.fetch.filter((s) => s.error).map((s) => s.source);
+    lines.push("", `Fetched: ${created} new jobs${failing.length ? ` · ⚠ errors: ${escapeHtml(failing.join(", "))}` : ""}`);
+  }
+  if (run.rank) {
+    lines.push(`Reviewed by Claude: ${run.rank.reviewed}${run.rank.stoppedByQuota ? " · ⚠ Claude usage limit reached, rest tomorrow" : ""}`);
+  }
+  if (budget) lines.push(`Apify this month: $${budget.apifyUsd.toFixed(2)} · Claude calls: ${budget.claudeCalls}`);
+  if (process.env.APP_URL) lines.push("", `<a href="${escapeHtml(process.env.APP_URL)}/shortlist">Open the shortlist</a>`);
+  return lines.join("\n");
+}
+
+export async function sendDigest(run: { fetch?: SourceStats[]; rank?: RankStats } = {}): Promise<boolean> {
+  if (!telegramConfigured()) {
+    log.info("Telegram not configured; skipping the digest");
+    return false;
+  }
+  await sendTelegram(await buildDigest(run));
+  const value = { lastSentAt: new Date().toISOString() };
+  await prisma.setting.upsert({ where: { key: DIGEST_KEY }, create: { key: DIGEST_KEY, value }, update: { value } });
+  log.info("digest sent");
+  return true;
+}

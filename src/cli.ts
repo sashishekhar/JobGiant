@@ -10,6 +10,9 @@ import { getAutomation, getMasterResume, getProfile, saveSetting, setAutomation,
 import { signedUrl } from "@/lib/storage";
 import { runDoctor } from "@/doctor";
 import { runFetch } from "@/pipeline/fetch";
+import { buildDigest, sendDigest } from "@/notify/digest";
+import { recentChats } from "@/notify/telegram";
+import { runRank } from "@/rank";
 import { probeCompany } from "@/sources/ats";
 import { mapLimit } from "@/sources/http";
 import { renderAndUpload } from "@/resume/render";
@@ -36,11 +39,46 @@ program
   });
 
 program
+  .command("rank")
+  .description("score every open job, have Claude review the best new ones, update the shortlist")
+  .action(async () => {
+    await runRank();
+  });
+
+program
+  .command("digest")
+  .description("send the Telegram digest now (or print it with --print)")
+  .option("--print", "print instead of sending")
+  .action(async (opts: { print?: boolean }) => {
+    if (opts.print) console.log(await buildDigest());
+    else if (!(await sendDigest())) console.log("Telegram isn't set up yet: run `npm run jg -- telegram:setup`.");
+  });
+
+program
+  .command("telegram:setup")
+  .description("find your TELEGRAM_CHAT_ID: create a bot with @BotFather, send it any message, then run this")
+  .action(async () => {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) {
+      console.log("Set TELEGRAM_BOT_TOKEN in .env first (from @BotFather → /newbot).");
+      return;
+    }
+    const chats = await recentChats(token);
+    if (!chats.length) console.log("No messages yet. Open your bot in Telegram, send it 'hi', then run this again.");
+    for (const c of chats) console.log(`TELEGRAM_CHAT_ID=${c.id}   (${c.name})`);
+  });
+
+program
   .command("nightly")
   .description("the scheduled run (fetch → rank → tailor → apply → outreach → digest, built up phase by phase)")
   .action(async () => {
-    const stats = await runFetch();
-    if (stats.every((s) => s.error && s.kept === 0)) process.exitCode = 1;
+    const fetchStats = await runFetch();
+    if (fetchStats.every((s) => s.error && s.kept === 0)) {
+      process.exitCode = 1;
+      return;
+    }
+    const rankStats = await runRank();
+    await sendDigest({ fetch: fetchStats, rank: rankStats }).catch((err: Error) => console.warn(`digest failed: ${err.message}`));
   });
 
 program

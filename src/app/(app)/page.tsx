@@ -24,9 +24,9 @@ function runBadge(run: WorkerRun) {
 const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
 export default async function HomePage() {
-  const [companies, jobs, applications, baseResume] = await Promise.all([
-    prisma.company.count(),
-    prisma.job.count(),
+  const [shortlisted, jobs, applications, baseResume] = await Promise.all([
+    prisma.job.count({ where: { status: "shortlisted", closedAt: null } }),
+    prisma.job.count({ where: { closedAt: null } }),
     prisma.application.count(),
     prisma.resume.findFirst({ where: { jobId: null }, orderBy: { createdAt: "desc" } }),
   ]);
@@ -52,15 +52,17 @@ export default async function HomePage() {
   return (
     <main className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        {[
-          ["Companies", companies],
-          ["Jobs", jobs],
-          ["Applied", applications],
-        ].map(([label, n]) => (
-          <div key={label} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-center">
+        {(
+          [
+            ["Shortlisted", shortlisted, "/shortlist"],
+            ["Open jobs", jobs, "/jobs"],
+            ["Applied", applications, "/jobs"],
+          ] as const
+        ).map(([label, n, href]) => (
+          <a key={label} href={href} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-center hover:border-slate-600">
             <div className="text-2xl font-semibold">{n}</div>
             <div className="text-xs text-slate-400">{label}</div>
-          </div>
+          </a>
         ))}
       </div>
 

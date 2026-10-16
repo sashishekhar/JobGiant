@@ -56,6 +56,9 @@ npm run jg -- nightly           # the scheduled run
 npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- fetch             # pull all sources, pre-filter, store
+npm run jg -- rank              # score jobs, Claude-review the best new ones, update the shortlist
+npm run jg -- digest [--print]  # send (or print) the Telegram digest
+npm run jg -- telegram:setup    # find your TELEGRAM_CHAT_ID after messaging your bot
 npm run jg -- automation        # show / set the auto-apply and auto-email switches (--apply on|off --email on|off)
 npm run jg -- companies:probe "Name, Other"   # find a company's public ATS board
 npm run jg -- resume:base       # render the untailored resume, upload it, print a link
@@ -67,7 +70,7 @@ npm test                        # parsers (against recorded API responses) + fil
 
 ## Cloud setup
 
-**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`
+**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`, and optionally `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `APP_URL`
 
 **Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN` (see `.env.example`).
 
@@ -93,6 +96,8 @@ src/
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
   sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
+  rank/             location tiers, salary normalization (FX, CTC, stipends), signals, skills, Claude review, scoring
+  notify/           Telegram digest
   resume/           experience bank schema, RenderCV conversion, PDF rendering
   app/              Next.js PWA: dashboard, settings editor, file links, login
   auth.ts           GitHub sign-in limited to one account
@@ -110,7 +115,7 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [x] Job aggregation: 58 company ATS boards + 5 remote job boards, nightly
 - [x] Indeed / Naukri (JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify)
 - [ ] More sources: HN "Who is hiring", big-tech new-grad pages
-- [ ] Filtering and ranking + nightly Telegram digest
+- [x] Ranking: location tiers, salary/stipend floors, experience, enrollment and batch checks, duplicates, Claude fit review, shortlist + Telegram digest
 - [ ] Resume tailoring
 - [ ] Auto-apply (Greenhouse, Lever, Ashby, Workable, SmartRecruiters)
 - [ ] Startup radar (funding news, YC, HN)

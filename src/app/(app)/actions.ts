@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import YAML from "yaml";
 import { requireUser } from "@/auth";
 import { ConfigError } from "@/lib/config";
+import { prisma } from "@/lib/db";
 import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
 import { saveSetting, setAutomation, type SettingName } from "@/lib/settings";
 
@@ -53,5 +54,29 @@ export async function setAutomationAction(form: FormData): Promise<void> {
   const key = String(form.get("key"));
   if (key !== "autoApply" && key !== "autoEmail") return;
   await setAutomation({ [key]: form.get("value") === "on" });
+  revalidatePath("/");
+}
+
+/** "Not interested": ranking never shortlists this job again. */
+export async function dismissJobAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("jobId"));
+  if (!Number.isInteger(id)) return;
+  await prisma.job.update({ where: { id }, data: { status: "dismissed" } });
+  revalidatePath("/shortlist");
+  revalidatePath("/jobs");
+}
+
+/** "I applied" (by hand): records the application so caps and the tracker count it. */
+export async function markAppliedAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("jobId"));
+  if (!Number.isInteger(id)) return;
+  await prisma.$transaction([
+    prisma.job.update({ where: { id }, data: { status: "applied" } }),
+    prisma.application.create({ data: { jobId: id, method: "manual", submittedAt: new Date() } }),
+  ]);
+  revalidatePath("/shortlist");
+  revalidatePath("/jobs");
   revalidatePath("/");
 }

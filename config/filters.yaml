@@ -66,14 +66,20 @@ location:
 freshness_days: 14
 
 fit:
-  min_fit_for_auto_apply: 7
+  min_fit_for_auto_apply: 7 # Claude fit score (1-10) needed to be shortlisted
+  # Rule-based pre-score (0-100) that decides which jobs Claude reviews first
   weights:
-    similarity: 0.35
-    skills: 0.25
-    fresher_friendly: 0.15
-    location: 0.10
-    salary_confidence: 0.10
-    freshness: 0.05
+    skills: 0.30 # share of the job's technologies you have
+    fresher: 0.20 # fresher-friendly title/description, low experience asked
+    location: 0.20 # A remote 1.0 · B hybrid 0.6 · C onsite 0.5 · D abroad 0.4
+    salary: 0.15 # confirmed pass 1.0 · likely 0.7 · unknown 0.3
+    company: 0.10 # pay tier T1 1.0 · T2 0.8 · other 0.4
+    freshness: 0.05 # newer postings first
+
+ranking:
+  reviews_per_night: 25 # Claude reviews the best-scoring jobs it hasn't seen yet
+  review_batch_size: 5 # jobs per Claude call
+  review_model: sonnet
 
 caps:
   applications_per_day: 15

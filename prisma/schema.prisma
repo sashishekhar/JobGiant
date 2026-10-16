@@ -61,7 +61,7 @@ model Job {
   salaryPeriod   String? // year | month | hour
   salaryRaw      String? // salary text as published, e.g. "$120k – $150k"
   baseInrEst     Float? // best estimate of annual base in INR
-  salaryStatus   String? // confirmed_pass | likely_pass | unknown | fail
+  salaryStatus   String? // confirmed_pass | likely_pass | unknown | unlikely | fail
   salaryEvidence String?
   yoeMin         Float?
   yoeMax         Float?
@@ -71,9 +71,15 @@ model Job {
   firstSeen      DateTime  @default(now())
   lastSeen       DateTime  @default(now())
   closedAt       DateTime?
-  fitScore       Float?
+  stipendInrMonth Float? // internships: best estimate of the monthly stipend in INR
+  prescore       Float? // 0-100 rule-based score, before the Claude review
+  eligibility    String? // "ok", or why it's out: location | office_role_company | salary_below_floor | experience | needs_enrollment
+  fitScore       Float? // 1-10 from the Claude review
   review         Json? // output of the fit review
-  status         String    @default("new") // new | shortlisted | tailored | applied | manual | skipped | closed
+  reviewedHash   String? // jdHash + prompt version the review was made for (re-review only when either changes)
+  score          Float? // final ranking score 0-100
+  rankedAt       DateTime?
+  status         String    @default("new") // new | shortlisted | skipped (by ranking) | dismissed (by you) | tailored | applied | manual | closed
 
   resumes      Resume[]
   applications Application[]
@@ -82,6 +88,7 @@ model Job {
   @@unique([source, sourceJobId])
   @@index([status])
   @@index([jdHash])
+  @@index([score])
 }
 
 model Resume {

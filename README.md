@@ -58,6 +58,7 @@ npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- fetch             # pull all sources, pre-filter, store
 npm run jg -- rank              # score jobs, Claude-review the best new ones, update the shortlist
 npm run jg -- tailor [--job id]  # tailored resumes for shortlisted jobs (or one job)
+npm run jg -- apply [--job id] [--dry-run]  # apply kits / auto-apply for tailored jobs
 npm run jg -- digest [--print]  # send (or print) the Telegram digest
 npm run jg -- telegram:setup    # find your TELEGRAM_CHAT_ID after messaging your bot
 npm run jg -- automation        # show / set the auto-apply and auto-email switches (--apply on|off --email on|off)
@@ -98,6 +99,7 @@ src/
   sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   rank/             location tiers, salary normalization (FX, CTC, stipends), signals, skills, Claude review, scoring
+  apply/            ATS form readers, answer engine, Claude drafts, Chromium filler, apply orchestration
   notify/           Telegram digest
   resume/           experience bank, tailoring (proposal → validation → one-page render), RenderCV conversion
   app/              Next.js PWA: dashboard, settings editor, file links, login
@@ -118,6 +120,7 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [ ] More sources: HN "Who is hiring", big-tech new-grad pages
 - [x] Ranking: location tiers, salary/stipend floors, experience, enrollment and batch checks, duplicates, Claude fit review, shortlist + Telegram digest
 - [x] Resume tailoring: Claude selects/rephrases from the experience bank, every line validated against its source (no new numbers or technologies), one-page fit, before/after view
-- [ ] Auto-apply (Greenhouse, Lever, Ashby, Workable, SmartRecruiters)
+- [x] Auto-apply for Greenhouse, Lever and Ashby: questions read from each ATS, answered from rules + your approved answer bank (legal questions always need you, Claude drafts need approval), form filled in Chromium with a screenshot; submitted only when the auto-apply switch is on and every rule passes, otherwise an apply kit
+- [ ] More ATSs (Workable, SmartRecruiters)
 - [ ] Startup radar (funding news, YC, HN)
 - [ ] Hiring-manager outreach

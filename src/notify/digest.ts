@@ -28,8 +28,9 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   const include = { company: { select: { name: true } } } as const;
   const month = new Date().toISOString().slice(0, 7);
 
-  const [shortlist, unknownSalary, openJobs, applied, budget] = await Promise.all([
-    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
+  const [kits, shortlist, unknownSalary, openJobs, applied, budget] = await Promise.all([
+    prisma.application.groupBy({ by: ["status"], where: { updatedAt: { gte: since } }, _count: true }),
+    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
     prisma.job.findMany({
       where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 }, rankedAt: { gte: since } },
       orderBy: { score: "desc" },
@@ -50,6 +51,15 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     for (const j of (fresh.length ? fresh : shortlist).slice(0, 10)) lines.push(jobLine(j));
   } else {
     lines.push("", "Nothing passes every rule tonight.");
+  }
+
+  const count = (st: string) => kits.find((k) => k.status === st)?._count ?? 0;
+  if (kits.length) {
+    lines.push(
+      "",
+      `<b>Applications</b>: submitted ${count("submitted")} · ready ${count("prepared")} · need you ${count("needs_review")}` +
+        (count("blocked") + count("failed") ? ` · ⚠ couldn't submit ${count("blocked") + count("failed")}` : ""),
+    );
   }
 
   if (unknownSalary.length) {

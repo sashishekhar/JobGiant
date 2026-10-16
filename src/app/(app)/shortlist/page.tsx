@@ -6,7 +6,11 @@ import { dismissJobAction, markAppliedAction, tailorJobAction } from "../actions
 export const dynamic = "force-dynamic";
 
 type JobWithCompany = Prisma.JobGetPayload<{
-  include: { company: { select: { name: true; payTier: true } }; resumes: { select: { id: true }; take: 1 } };
+  include: {
+    company: { select: { name: true; payTier: true } };
+    resumes: { select: { id: true }; take: 1 };
+    applications: { select: { status: true }; take: 1 };
+  };
 }>;
 interface ReviewLite {
   why_you?: string;
@@ -72,6 +76,16 @@ function JobCard({ job }: { job: JobWithCompany }) {
             <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800">Tailor</button>
           </form>
         )}
+        {job.applications[0] && (
+          <Link
+            href={`/jobs/${job.id}/apply`}
+            className={`rounded-lg border px-3 py-1.5 text-sm ${
+              job.applications[0].status === "needs_review" ? "border-amber-700 text-amber-300" : "border-slate-700 hover:bg-slate-800"
+            }`}
+          >
+            {job.applications[0].status === "needs_review" ? "Answer questions" : "Apply kit"}
+          </Link>
+        )}
         <form action={markAppliedAction}>
           <input type="hidden" name="jobId" value={job.id} />
           <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800">I applied</button>
@@ -89,9 +103,10 @@ export default async function ShortlistPage() {
   const include = {
     company: { select: { name: true, payTier: true } },
     resumes: { select: { id: true }, orderBy: { createdAt: "desc" }, take: 1 },
+    applications: { select: { status: true }, orderBy: { updatedAt: "desc" }, take: 1 },
   } as const;
   const [shortlist, unknownSalary, awaiting, lastRanked] = await Promise.all([
-    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null }, orderBy: { score: "desc" }, include }),
+    prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, include }),
     prisma.job.findMany({
       where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 } },
       orderBy: { score: "desc" },

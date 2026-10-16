@@ -112,13 +112,30 @@ model Application {
   resumeId       Int?
   resume         Resume?   @relation(fields: [resumeId], references: [id])
   method         String // auto | manual
-  answers        Json? // every answer sent
+  status         String    @default("prepared") // prepared | needs_review | submitted | blocked | failed
+  ats            String? // greenhouse | lever | ashby (null = apply on the job site yourself)
+  applyUrl       String?
+  questions      Json? // the form's questions as read from the ATS
+  answers        Json? // every answer (filled or proposed), with where it came from
   needsReview    Boolean   @default(false)
+  error          String?
   submittedAt    DateTime?
-  screenshotKey  String? // object-storage key
+  screenshotKey  String? // object-storage key (filled form; kept 30 days)
   outcome        String? // no_response | rejected | oa | interview | offer
   outcomeAt      DateTime?
   createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  @@index([status])
+}
+
+// Your answer bank for application questions. Approved answers are reused on
+// later forms; key is the normalized question ("are you authorized to work in {company}...").
+model Answer {
+  key       String   @id
+  label     String // the question as first seen
+  value     Json // string, or string[] for multi-select
+  updatedAt DateTime @updatedAt
 }
 
 model Person {

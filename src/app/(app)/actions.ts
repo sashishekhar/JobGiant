@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import YAML from "yaml";
 import { requireUser } from "@/auth";
+import { approveAnswers } from "@/apply/approve";
 import { ConfigError } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
@@ -72,9 +73,13 @@ export async function markAppliedAction(form: FormData): Promise<void> {
   await requireUser();
   const id = Number(form.get("jobId"));
   if (!Number.isInteger(id)) return;
+  // Reuse the apply kit if there is one, so caps and the tracker see a single application.
+  const kit = await prisma.application.findFirst({ where: { jobId: id }, orderBy: { updatedAt: "desc" } });
   await prisma.$transaction([
     prisma.job.update({ where: { id }, data: { status: "applied" } }),
-    prisma.application.create({ data: { jobId: id, method: "manual", submittedAt: new Date() } }),
+    kit
+      ? prisma.application.update({ where: { id: kit.id }, data: { method: "manual", status: "submitted", submittedAt: new Date(), error: null } })
+      : prisma.application.create({ data: { jobId: id, method: "manual", status: "submitted", submittedAt: new Date() } }),
   ]);
   revalidatePath("/shortlist");
   revalidatePath("/jobs");
@@ -88,4 +93,28 @@ export async function tailorJobAction(form: FormData): Promise<void> {
   if (!Number.isInteger(id)) return;
   await startWorker("tailor", id);
   revalidatePath("/shortlist");
+}
+
+/** Saves your answers on an apply kit. Multi-select fields arrive as several values with the same name. */
+export async function approveAnswersAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  await requireUser();
+  const applicationId = Number(form.get("applicationId"));
+  if (!Number.isInteger(applicationId)) return { ok: false, message: "Unknown application." };
+  const values: Record<string, string | string[]> = {};
+  for (const key of new Set([...form.keys()].filter((k) => k.startsWith("a:")))) {
+    const all = form.getAll(key).map(String);
+    values[key.slice(2)] = form.get(`multi:${key.slice(2)}`) ? all : all[0]!;
+  }
+  await approveAnswers(applicationId, values);
+  revalidatePath("/shortlist");
+  revalidatePath("/");
+  return { ok: true, message: "Saved. Reusable answers were added to your answer bank." };
+}
+
+/** Starts the worker to fill (and, if auto-apply is on and everything passes, submit) one application. */
+export async function applyNowAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("jobId"));
+  if (!Number.isInteger(id)) return;
+  await startWorker("apply", id);
 }

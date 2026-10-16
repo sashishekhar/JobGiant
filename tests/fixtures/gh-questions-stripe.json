@@ -1,0 +1,526 @@
+{
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p><em>If you don't see your country in the list, please select 'Other'.</em></p>",
+   "label": "Please select the country where you currently reside.\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829675",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Australia",
+       "value": 736315395
+      },
+      {
+       "label": "Belgium",
+       "value": 736315397
+      },
+      {
+       "label": "Brazil",
+       "value": 736315399
+      },
+      {
+       "label": "Canada",
+       "value": 736315401
+      },
+      {
+       "label": "Egypt",
+       "value": 736315403
+      },
+      {
+       "label": "France",
+       "value": 736315405
+      },
+      {
+       "label": "Germany",
+       "value": 736315407
+      },
+      {
+       "label": "India",
+       "value": 736315408
+      },
+      {
+       "label": "Indonesia",
+       "value": 736315410
+      },
+      {
+       "label": "Ireland",
+       "value": 736315412
+      },
+      {
+       "label": "Israel",
+       "value": 736315414
+      },
+      {
+       "label": "Italy",
+       "value": 736315416
+      },
+      {
+       "label": "Japan",
+       "value": 736315418
+      },
+      {
+       "label": "Malaysia",
+       "value": 736315420
+      },
+      {
+       "label": "Mexico",
+       "value": 736315422
+      },
+      {
+       "label": "New Zealand",
+       "value": 736315423
+      },
+      {
+       "label": "Poland",
+       "value": 736315425
+      },
+      {
+       "label": "Portugal",
+       "value": 736315427
+      },
+      {
+       "label": "Romania",
+       "value": 736315429
+      },
+      {
+       "label": "Singapore",
+       "value": 736315431
+      },
+      {
+       "label": "South Korea",
+       "value": 736315433
+      },
+      {
+       "label": "Spain",
+       "value": 736315435
+      },
+      {
+       "label": "Sweden",
+       "value": 736315436
+      },
+      {
+       "label": "Switzerland",
+       "value": 736315438
+      },
+      {
+       "label": "Taiwan",
+       "value": 736315440
+      },
+      {
+       "label": "Thailand",
+       "value": 736315442
+      },
+      {
+       "label": "The Netherlands",
+       "value": 736315445
+      },
+      {
+       "label": "UAE",
+       "value": 736315447
+      },
+      {
+       "label": "UK",
+       "value": 736315450
+      },
+      {
+       "label": "US",
+       "value": 736315452
+      },
+      {
+       "label": "Other",
+       "value": 736315454
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Please select the country or countries you anticipate working in for the role in which you are applying.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829676[]",
+     "type": "multi_value_multi_select",
+     "values": [
+      {
+       "label": "Australia",
+       "value": 733320704
+      },
+      {
+       "label": "Belgium",
+       "value": 733320706
+      },
+      {
+       "label": "Brazil",
+       "value": 733320708
+      },
+      {
+       "label": "Canada",
+       "value": 733320710
+      },
+      {
+       "label": "France",
+       "value": 733320712
+      },
+      {
+       "label": "Germany",
+       "value": 733320714
+      },
+      {
+       "label": "India",
+       "value": 733320716
+      },
+      {
+       "label": "Indonesia",
+       "value": 733320718
+      },
+      {
+       "label": "Ireland",
+       "value": 733320720
+      },
+      {
+       "label": "Israel",
+       "value": 733320721
+      },
+      {
+       "label": "Italy",
+       "value": 733320723
+      },
+      {
+       "label": "Japan",
+       "value": 733320725
+      },
+      {
+       "label": "Luxembourg",
+       "value": 733320726
+      },
+      {
+       "label": "Malaysia",
+       "value": 733320728
+      },
+      {
+       "label": "Mexico",
+       "value": 733320729
+      },
+      {
+       "label": "New Zealand",
+       "value": 733320731
+      },
+      {
+       "label": "Poland",
+       "value": 733320732
+      },
+      {
+       "label": "Portugal",
+       "value": 733320735
+      },
+      {
+       "label": "Romania",
+       "value": 733320736
+      },
+      {
+       "label": "Singapore",
+       "value": 733320738
+      },
+      {
+       "label": "South Korea",
+       "value": 733320740
+      },
+      {
+       "label": "Spain",
+       "value": 733320742
+      },
+      {
+       "label": "Sweden",
+       "value": 733320743
+      },
+      {
+       "label": "Switzerland",
+       "value": 733320745
+      },
+      {
+       "label": "Taiwan",
+       "value": 733320746
+      },
+      {
+       "label": "Thailand",
+       "value": 733320747
+      },
+      {
+       "label": "The Netherlands",
+       "value": 733320748
+      },
+      {
+       "label": "UAE",
+       "value": 733320749
+      },
+      {
+       "label": "UK",
+       "value": 733320750
+      },
+      {
+       "label": "US",
+       "value": 733320751
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you authorized to work in the location(s) you selected in your previous response?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829677",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 618804827
+      },
+      {
+       "label": "No",
+       "value": 618804828
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you require Stripe to sponsor you for a work permit now or in the future for the location(s) you selected in in your previous response?\n",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829678",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 618804829
+      },
+      {
+       "label": "No",
+       "value": 618804830
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>This role is available either in an office or a remote location (typically, 35+ miles or 56+ km from a Stripe office).</p>\n<p>Office-assigned Stripes spend at least 50% of the time in a given month in their local office or with users. This hits a balance between bringing people together for in-person collaboration and learning from each other, while supporting flexibility about how to do this in a way that makes sense for individuals and their teams.</p>\n<p>A remote location, in most cases, is defined as being 35 miles (56 kilometers) or more from one of our offices. While you would be welcome to come into the office for team/business meetings, on-sites, meet-ups, and events, our expectation is you would regularly work from home rather than a Stripe office. Stripe does not cover the cost of relocating to a remote location. We encourage you to apply for roles that match the location where you currently or plan to live.</p>",
+   "label": "If this role offers the option to work from a remote location, do you plan to work remotely?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829679",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes, I intend to work remotely.",
+       "value": 618804831
+      },
+      {
+       "label": "No, I intend to work from an office location.",
+       "value": 618804832
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Have you ever been employed by Stripe or a Stripe affiliate?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829680",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Who is your current or previous employer?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829681",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What is your current or previous job title?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829682",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Messages will only be sent regarding your candidacy with Stripe.</p>",
+   "label": "Do you opt-in to receive WhatsApp messages from Stripe Recruiting?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_62829685",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 618804833
+      },
+      {
+       "label": "No",
+       "value": 618804834
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "education": "education_required",
+ "demographic_questions": null,
+ "compliance": null
+}

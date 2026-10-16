@@ -1,0 +1,224 @@
+{
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": false,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69657601",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Website",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_69657602",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>See Rubrik&rsquo;s Candidate Privacy Notice <a href=\"https://www.rubrik.com/legal/employment-candidate-privacy-notice\" target=\"_blank\" rel=\"noopener\">here.</a></p>",
+   "label": "I acknowledge that I have read Rubrik’s Candidate Privacy Notice and understand that the information I submit as part of this application will be used in accordance with this policy.",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69657603",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 754719284
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": "<p>NONDISCLOSURE AGREEMENT</p>\n<p>In consideration of any disclosure of certain nonpublic or confidential information, you hereby enter into this Nondisclosure Agreement (the &ldquo;<strong>Agreement</strong>&rdquo;) and agree as follows:</p>\n<ol>\n<li><strong>Confidential Information</strong>. In connection with a potential business relationship or other business purposes, Rubrik, Inc. (the &ldquo;<strong>Company</strong>&rdquo;) has granted you (the individual or entity named below) access, or may grant you access, to business, technical or other nonpublic information, materials and/or ideas (&ldquo;<strong>Confidential Information</strong>,&rdquo; which term shall include, without limitation, anything you learn or discover as a result of exposure to or analysis of any Confidential Information).</li>\n<li><strong>Obligations</strong>. You will hold in confidence and will not possess or use (except as required to evaluate the proposed business relationship) or disclose any Confidential Information except information you can document which (i) is in the public domain through no fault of yours, (ii) was properly known to you, without restriction, prior to disclosure by Company or (iii) was properly disclosed to you by another person without restriction. You will not reverse engineer or attempt to derive the composition or underlying information, structure or ideas of any Confidential Information.&nbsp; You will not export, re-export, resell, ship or divert or cause to be exported, re-exported, resold, shipped or diverted, directly or indirectly, any Confidential Information or product thereof. &nbsp;You will promptly notify Company of any unauthorized release, disclosure or use of Confidential &nbsp; You will strictly abide by any and all instructions and restrictions provided by Company from time to time with respect to Confidential Information or Company systems. You will ensure the security of any facilities, machines, accounts, passwords and methods you use to store any Confidential Information or to access Company systems and ensure that no other person has or obtains access thereto.</li>\n<li><strong>Return of Information</strong>.&nbsp; If you decide not to proceed with the potential business relationship or if asked by Company, you will promptly return all Confidential Information and all copies, extracts and other objects or items in which Confidential Information may be contained or embodied.&nbsp;</li>\n<li><strong>No License</strong>.&nbsp; This Agreement does not grant a license to you in or to any of the Confidential Information.</li>\n<li><strong>Feedback</strong>.&nbsp; You may, at your option and in your sole discretion, provide suggestions or feedback related to the Company&rsquo;s products or services.&nbsp; In no event will such suggestions or feedback be considered confidential or proprietary to you.&nbsp; The Company will be free to use such suggestions as it chooses, without compensation to you.</li>\n<li><strong>Disclaimer</strong>. Confidential Information is provided to you &ldquo;as is&rdquo; and the Company makes no warranties with respect to the Confidential Information or any materials provided by the Company.&nbsp; In no event will the Company be liable for the accuracy or completeness of the Confidential Information.&nbsp; You understand that nothing herein (i)&nbsp;requires the disclosure of any Confidential Information of the Company or (ii) requires the Company to proceed with any transaction or relationship.&nbsp; You understand that this Agreement does not obligate the Company to disclose any information or negotiate or enter into any agreement or relationship.</li>\n<li><strong>Miscellaneous</strong>.&nbsp; The terms of this Agreement will remain in effect with respect to any particular Confidential Information until you can document that such Confidential Information falls into one of the exceptions stated in Section 2 above.&nbsp; You acknowledge and agree that due to the unique nature of the Confidential Information, any breach of this Agreement would cause irreparable harm to Company for which damages are not an adequate remedy, and that Company shall therefore be entitled to equitable relief in addition to all other remedies available at law.&nbsp; This Agreement is personal to you, nonassignable by you, governed by the internal laws of the State of California and may be modified or waived only in writing signed by both parties. &nbsp;If any provision of this Agreement is found to be unenforceable, such provision will be limited or deleted to the minimum extent necessary so that the remaining terms remain in full force and effect. &nbsp;The prevailing party in any dispute or legal action regarding the subject matter of this Agreement shall be entitled to recover attorneys&rsquo; fees and costs.</li>\n</ol>\n<h5><strong>Type your full name in the box below to acknowledge your agreement to the above NDA</strong></h5>",
+   "label": "Please Review the NDA and indicate your agreement by typing your full name below",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69657604",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": "<p>Please share the name of the company or N/A if currently unemployed.&nbsp;</p>",
+   "label": "What is the name of your current employer?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69657605",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you currently or have you ever been employed by Rubrik or contracted to provide services to Rubrik?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_69657606",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I have never been employed by Rubrik or contracted to provide services to Rubrik",
+       "value": 754719285
+      },
+      {
+       "label": "I am currently a full/part-time employee for Rubrik",
+       "value": 754719286
+      },
+      {
+       "label": "I am a currently a contractor for Rubrik",
+       "value": 754719287
+      },
+      {
+       "label": "I was previously a full/part-time employee for Rubrik",
+       "value": 754719288
+      },
+      {
+       "label": "I was previously a contractor for Rubrik",
+       "value": 754719289
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "demographic_questions": null,
+ "compliance": null
+}

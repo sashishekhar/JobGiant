@@ -87,7 +87,7 @@ tailoring:
   effort: medium
 
 caps:
-  applications_per_day: 15
+  applications_per_day: 15 # submitted automatically, per IST day
   per_company_per_30d: 2
   outreach_sends_per_day: 15
   claude_calls_per_night: 60

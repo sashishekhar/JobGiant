@@ -39,7 +39,10 @@ export default async function HomePage() {
     runsError = (err as Error).message;
   }
 
-  const automation = await getAutomation();
+  const [automation, kitsWaiting] = await Promise.all([
+    getAutomation(),
+    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] } } }),
+  ]);
   const profile = await getProfile().catch(() => null);
   const gaps = profile
     ? [
@@ -66,6 +69,12 @@ export default async function HomePage() {
         ))}
       </div>
 
+      {kitsWaiting > 0 && (
+        <a href="/shortlist" className="block rounded-xl border border-amber-800 bg-amber-950/50 px-4 py-3 text-sm text-amber-200">
+          {kitsWaiting} application{kitsWaiting > 1 ? "s" : ""} need{kitsWaiting > 1 ? "" : "s"} you — answer questions or apply yourself →
+        </a>
+      )}
+
       {gaps.length > 0 && (
         <p className="rounded-xl border border-amber-900 bg-amber-950/50 px-4 py-3 text-sm text-amber-200">
           Profile still missing: {gaps.join(", ")}. Fill them in under Settings.
@@ -88,7 +97,7 @@ export default async function HomePage() {
                 <div>
                   <div className="text-sm font-medium">
                     {label}
-                    <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-normal text-slate-400">coming soon</span>
+                    {key === "autoEmail" && <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-normal text-slate-400">coming soon</span>}
                   </div>
                   <div className="text-xs text-slate-500">{help}</div>
                 </div>

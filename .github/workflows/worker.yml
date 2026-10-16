@@ -17,10 +17,11 @@ on:
           - fetch
           - rank
           - tailor
+          - apply
           - digest
           - resume:base
       job_id:
-        description: Job id (only for tailor)
+        description: Job id (only for tailor / apply)
         required: false
         default: ""
 
@@ -67,6 +68,18 @@ jobs:
           npm ci
           pip install -r requirements.txt
           npm install -g @anthropic-ai/claude-code
+
+      # Applying fills forms in Chromium; only the runs that apply need it.
+      - name: Cache Playwright browsers
+        if: env.JG_COMMAND == 'nightly' || env.JG_COMMAND == 'apply'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium
+        if: env.JG_COMMAND == 'nightly' || env.JG_COMMAND == 'apply'
+        run: npx playwright install --with-deps chromium
 
       - name: Apply database migrations
         run: npx prisma migrate deploy

@@ -18,6 +18,7 @@ import { mapLimit } from "@/sources/http";
 import { renderAndUpload } from "@/resume/render";
 import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
 import { runTailor } from "@/resume/run";
+import { runApply } from "@/apply/run";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
@@ -58,6 +59,17 @@ program
   });
 
 program
+  .command("apply")
+  .description("prepare apply kits for tailored jobs; submit them only if auto-apply is on and every rule passes")
+  .option("--job <id>", "only this job")
+  .option("--dry-run", "fill the form and screenshot it, never submit")
+  .action(async (opts: { job?: string; dryRun?: boolean }) => {
+    const jobId = opts.job ? Number(opts.job) : undefined;
+    if (opts.job && !Number.isInteger(jobId)) throw new Error("--job must be a job id (a number)");
+    await runApply({ jobId, dryRun: opts.dryRun });
+  });
+
+program
   .command("digest")
   .description("send the Telegram digest now (or print it with --print)")
   .option("--print", "print instead of sending")
@@ -91,6 +103,7 @@ program
     }
     const rankStats = await runRank();
     await runTailor();
+    await runApply();
     await sendDigest({ fetch: fetchStats, rank: rankStats }).catch((err: Error) => console.warn(`digest failed: ${err.message}`));
   });
 

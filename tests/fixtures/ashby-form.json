@@ -1,0 +1,273 @@
+{
+ "data": {
+  "jobPosting": {
+   "id": "621516b5-4d8f-4ee9-8287-2da12e63d023",
+   "title": "OrioleDB Developer (AMER)",
+   "applicationForm": {
+    "sections": [
+     {
+      "title": "Admin",
+      "fieldEntries": [
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33__systemfield_name",
+        "field": {
+         "id": "2b15e97a-2a5a-4ef5-928f-6ba42209e7c5",
+         "path": "_systemfield_name",
+         "humanReadablePath": "Name",
+         "title": "Name",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33__systemfield_email",
+        "field": {
+         "id": "e446a640-e492-4ee6-a532-ad8c9a86afa6",
+         "path": "_systemfield_email",
+         "humanReadablePath": "Email",
+         "title": "Email",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "Email",
+         "__autoSerializationID": "EmailField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33__systemfield_resume",
+        "field": {
+         "id": "0a02eba6-126b-47e4-8db4-51b96ddfefe8",
+         "path": "_systemfield_resume",
+         "humanReadablePath": "Resume",
+         "title": "Resume",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "File",
+         "__autoSerializationID": "FileField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_bff84874-355b-43a2-b3f7-9db58b0a9fe6",
+        "field": {
+         "id": "bff84874-355b-43a2-b3f7-9db58b0a9fe6",
+         "path": "bff84874-355b-43a2-b3f7-9db58b0a9fe6",
+         "humanReadablePath": "",
+         "title": "Passport Country",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_2dcdeb79-5399-49ee-8ca4-fbdaa4d6a3ce",
+        "field": {
+         "id": "2dcdeb79-5399-49ee-8ca4-fbdaa4d6a3ce",
+         "path": "2dcdeb79-5399-49ee-8ca4-fbdaa4d6a3ce",
+         "humanReadablePath": "",
+         "title": "Country of Residence",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_5d53a914-84da-4410-a7e3-3a882ababd03",
+        "field": {
+         "id": "5d53a914-84da-4410-a7e3-3a882ababd03",
+         "path": "5d53a914-84da-4410-a7e3-3a882ababd03",
+         "humanReadablePath": "",
+         "title": "Are you over the age of 18?",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "Boolean",
+         "__autoSerializationID": "BooleanField"
+        },
+        "isRequired": true
+       }
+      ]
+     },
+     {
+      "title": "About you ",
+      "fieldEntries": [
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_d24671c7-79d8-4963-b556-da4f1c1046a7",
+        "field": {
+         "id": "d24671c7-79d8-4963-b556-da4f1c1046a7",
+         "path": "d24671c7-79d8-4963-b556-da4f1c1046a7",
+         "humanReadablePath": "",
+         "title": "Github Profile",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_3456da3d-e226-4b40-a0a5-f01b873de5fe",
+        "field": {
+         "id": "3456da3d-e226-4b40-a0a5-f01b873de5fe",
+         "path": "3456da3d-e226-4b40-a0a5-f01b873de5fe",
+         "humanReadablePath": "",
+         "title": "Have you made any open source contributions in the past that you'd like to share with us?",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "LongText",
+         "__autoSerializationID": "LongTextField"
+        },
+        "isRequired": false
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_1208f669-6959-4e40-a763-80323e90e894",
+        "field": {
+         "id": "1208f669-6959-4e40-a763-80323e90e894",
+         "path": "1208f669-6959-4e40-a763-80323e90e894",
+         "humanReadablePath": "",
+         "title": "Why are you interested in  joining the Supabase team?",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "LongText",
+         "__autoSerializationID": "LongTextField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_708a0931-b626-4f83-accd-1e773f25d090",
+        "field": {
+         "id": "708a0931-b626-4f83-accd-1e773f25d090",
+         "path": "708a0931-b626-4f83-accd-1e773f25d090",
+         "humanReadablePath": "",
+         "title": "Linkedin",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_a8098f0a-e275-46b4-9dc0-0d3959b03b92",
+        "field": {
+         "id": "a8098f0a-e275-46b4-9dc0-0d3959b03b92",
+         "path": "a8098f0a-e275-46b4-9dc0-0d3959b03b92",
+         "humanReadablePath": "",
+         "title": "Tell us about your experience working in an async and/or remote environment. What practices or approaches have worked well for you? What challenges have you faced?",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "LongText",
+         "__autoSerializationID": "LongTextField"
+        },
+        "isRequired": true
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_7092b243-b599-4852-8196-e3a0ece86328",
+        "field": {
+         "id": "7092b243-b599-4852-8196-e3a0ece86328",
+         "path": "7092b243-b599-4852-8196-e3a0ece86328",
+         "humanReadablePath": "",
+         "title": "Where did you hear about this vacancy?",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "ValueSelect",
+         "selectableValues": [
+          {
+           "label": "Supabase platform / Newsletter",
+           "value": "Supabase platform / Newsletter"
+          },
+          {
+           "label": "Linkedin",
+           "value": "Linkedin"
+          },
+          {
+           "label": "X/Twitter",
+           "value": "X/Twitter"
+          },
+          {
+           "label": "Hackernews",
+           "value": "Hackernews"
+          },
+          {
+           "label": "Google Jobs",
+           "value": "Google Jobs"
+          },
+          {
+           "label": "Other online job boards ",
+           "value": "Other online job boards "
+          },
+          {
+           "label": "Referral from Current Employee",
+           "value": "Referral from Current Employee"
+          }
+         ],
+         "__autoSerializationID": "ValueSelectField"
+        },
+        "isRequired": false
+       },
+       {
+        "id": "a4926cca-7d12-4a41-a226-10c1e2d20c33_66ad9943-b7c6-4d2d-a8fd-2aa866480cbc",
+        "field": {
+         "id": "66ad9943-b7c6-4d2d-a8fd-2aa866480cbc",
+         "path": "66ad9943-b7c6-4d2d-a8fd-2aa866480cbc",
+         "humanReadablePath": "",
+         "title": "Referrer name (if relevant)",
+         "isNullable": false,
+         "isPrivate": false,
+         "isDeactivated": false,
+         "isMany": false,
+         "metadata": {},
+         "type": "String",
+         "__autoSerializationID": "StringField"
+        },
+        "isRequired": false
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

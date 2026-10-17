@@ -12,6 +12,7 @@ import { runDoctor } from "@/doctor";
 import { runFetch } from "@/pipeline/fetch";
 import { buildDigest, sendDigest } from "@/notify/digest";
 import { recentChats } from "@/notify/telegram";
+import { runRadar } from "@/radar";
 import { runRank } from "@/rank";
 import { probeCompany } from "@/sources/ats";
 import { mapLimit } from "@/sources/http";
@@ -38,6 +39,13 @@ program
   .action(async () => {
     const stats = await runFetch();
     if (stats.every((s) => s.error && s.kept === 0)) process.exitCode = 1;
+  });
+
+program
+  .command("radar")
+  .description("find funded / hiring startups (funding news, YC, Hacker News) and their job boards")
+  .action(async () => {
+    await runRadar();
   });
 
 program
@@ -94,8 +102,10 @@ program
 
 program
   .command("nightly")
-  .description("the scheduled run (fetch → rank → tailor → apply → outreach → digest, built up phase by phase)")
+  .description("the scheduled run: radar → fetch → rank → tailor → apply → digest")
   .action(async () => {
+    // Radar first, so job boards it finds are fetched tonight. A radar failure never blocks the rest.
+    await runRadar().catch((err: Error) => console.warn(`radar failed: ${err.message}`));
     const fetchStats = await runFetch();
     if (fetchStats.every((s) => s.error && s.kept === 0)) {
       process.exitCode = 1;

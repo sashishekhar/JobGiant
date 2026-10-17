@@ -20,8 +20,23 @@ function createClient() {
 
 // One client per process (and per Next.js dev server across hot reloads).
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
-export const prisma = globalForPrisma.prisma ?? createClient();
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+function client(): PrismaClient {
+  globalForPrisma.prisma ??= createClient();
+  return globalForPrisma.prisma;
+}
+
+/**
+ * Created on first use, so code that imports this but never queries (tests,
+ * `--help`) needs no database settings.
+ */
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const c = client();
+    const value = Reflect.get(c, prop, c);
+    return typeof value === "function" ? value.bind(c) : value;
+  },
+});
 
 /** "2026-10" — key for the monthly Budget row. */
 export function currentMonth(d = new Date()): string {

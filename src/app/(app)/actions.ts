@@ -118,3 +118,12 @@ export async function applyNowAction(form: FormData): Promise<void> {
   if (!Number.isInteger(id)) return;
   await startWorker("apply", id);
 }
+
+/** "Ignore": the radar stops tracking the company, its board isn't fetched, its jobs leave the shortlist on the next ranking. */
+export async function ignoreCompanyAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("companyId"));
+  if (!Number.isInteger(id)) return;
+  await prisma.company.update({ where: { id }, data: { blocked: true } });
+  revalidatePath("/radar");
+}

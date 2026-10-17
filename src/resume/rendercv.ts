@@ -51,7 +51,7 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
   return {
     cv: {
       name: profile.name,
-      location: profile.location,
+      location: profile.resume_location ?? profile.location,
       email: profile.email,
       phone: profile.phone,
       ...(profile.links.portfolio ? { website: profile.links.portfolio } : {}),

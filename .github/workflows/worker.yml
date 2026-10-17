@@ -14,6 +14,7 @@ on:
           - nightly
           - doctor
           - doctor --llm
+          - radar
           - fetch
           - rank
           - tailor

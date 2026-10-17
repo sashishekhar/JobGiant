@@ -14,6 +14,7 @@ const SKIP_REASON: Record<string, string> = {
   needs_enrollment: "needs current enrollment",
   graduation_year: "for another graduating batch",
   duplicate: "duplicate",
+  blocked_company: "company ignored",
 };
 const DATE = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 

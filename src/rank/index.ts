@@ -25,7 +25,7 @@ const log = logger("rank");
 
 const RANKABLE_STATUSES = ["new", "shortlisted", "skipped"];
 
-type JobRow = Prisma.JobGetPayload<{ include: { company: { select: { name: true; payTier: true } } } }>;
+type JobRow = Prisma.JobGetPayload<{ include: { company: { select: { name: true; payTier: true; blocked: true } } } }>;
 
 interface Assessment {
   tier: Tier | null;
@@ -120,7 +120,8 @@ function assess(job: JobRow, ctx: Ctx, duplicate: boolean): Assessment {
       (w.salary ?? 0) * (SALARY_FACTOR[salary.status] ?? 0) +
       (w.company ?? 0) * (COMPANY_FACTOR[job.company.payTier ?? ""] ?? 0.4) +
       (w.freshness ?? 0) * freshness(job, now));
-  return { ...base, eligibility: eligibilityOf(base, job.company.payTier, f), prescore: Math.round(prescore * 10) / 10 };
+  const eligibility = job.company.blocked ? "blocked_company" : eligibilityOf(base, job.company.payTier, f); // you ignored the company
+  return { ...base, eligibility, prescore: Math.round(prescore * 10) / 10 };
 }
 
 /** Fold the review's answers into the rule-based assessment. */
@@ -147,7 +148,7 @@ function applyReview(a: Assessment, r: Review, job: JobRow, f: Filters, floors: 
       else if (estimate < floor * 0.6) next.salary.status = "unlikely";
     }
   }
-  return { ...next, eligibility: eligibilityOf(next, job.company.payTier, f) };
+  return { ...next, eligibility: job.company.blocked ? "blocked_company" : eligibilityOf(next, job.company.payTier, f) };
 }
 
 // Company boards are the canonical copy of a posting (direct apply link, complete description).
@@ -199,7 +200,7 @@ export async function runRank(): Promise<RankStats> {
 
   const jobs = await prisma.job.findMany({
     where: { closedAt: null, status: { in: RANKABLE_STATUSES } },
-    include: { company: { select: { name: true, payTier: true } } },
+    include: { company: { select: { name: true, payTier: true, blocked: true } } },
   });
   const duplicates = findDuplicates(jobs);
   const assessed = new Map(jobs.map((j) => [j.id, assess(j, ctx, duplicates.has(j.id))]));

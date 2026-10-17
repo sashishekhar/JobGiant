@@ -64,3 +64,10 @@ apify:
       every_days: 1
       keywords: ["web development", "software development", "full stack development"]
       input: { sources: [internshala], internshalaMode: internships, includeDetails: true, maxTotalRows: 5 }
+
+# radar: finds companies (funding news, YC, Hacker News "Who is hiring?") and their
+# job boards. Boards on Greenhouse / Lever / Ashby are fetched like the seed list.
+radar:
+  enrich_per_night: 40 # companies whose website / job board is looked up per night
+  yc: true # YC companies hiring in India or fully remote
+  hn: true # Hacker News "Who is hiring?" posts open to India / worldwide remote

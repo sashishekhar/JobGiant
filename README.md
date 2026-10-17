@@ -19,7 +19,7 @@ GitHub Actions (worker) ──► Neon Postgres (data) + Neon Object Storage (PD
 Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone)
 ```
 
-- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:30 IST. Any command can also be started by hand from the Actions tab.
+- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:30 IST: radar → fetch → rank → tailor → apply → digest. Any command can also be started by hand from the Actions tab.
 - **LLM:** Claude, called through the `claude` CLI in print mode with JSON-schema output. It runs on a Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` in CI), not a paid API key.
 - **Personal data** (profile, master resume) lives in the database (`Setting` table), never in the repo.
 
@@ -55,6 +55,7 @@ npm run jg -- doctor --llm      # ...and make one real LLM call
 npm run jg -- nightly           # the scheduled run
 npm run jg -- settings:push     # local YAML → database (validated)
 npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
+npm run jg -- radar             # find funded / hiring startups and their job boards
 npm run jg -- fetch             # pull all sources, pre-filter, store
 npm run jg -- rank              # score jobs, Claude-review the best new ones, update the shortlist
 npm run jg -- tailor [--job id]  # tailored resumes for shortlisted jobs (or one job)
@@ -98,6 +99,7 @@ src/
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
   sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
+  radar/            startup discovery (news, YC, HN), website + job-board detection, scoring
   rank/             location tiers, salary normalization (FX, CTC, stipends), signals, skills, Claude review, scoring
   apply/            ATS form readers, answer engine, Claude drafts, Chromium filler, apply orchestration
   notify/           Telegram digest
@@ -122,5 +124,5 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [x] Resume tailoring: Claude selects/rephrases from the experience bank, every line validated against its source (no new numbers or technologies), one-page fit, before/after view
 - [x] Auto-apply for Greenhouse, Lever and Ashby: questions read from each ATS, answered from rules + your approved answer bank (legal questions always need you, Claude drafts need approval), form filled in Chromium with a screenshot; submitted only when the auto-apply switch is on and every rule passes, otherwise an apply kit
 - [ ] More ATSs (Workable, SmartRecruiters)
-- [ ] Startup radar (funding news, YC, HN)
+- [x] Startup radar: funding news (Inc42, Entrackr, YourStory, StartupTalky, TechCrunch, Crunchbase News), YC companies hiring in India / fully remote, Hacker News "Who is hiring?" posts open to India; websites and job boards detected, fetchable boards join the nightly fetch
 - [ ] Hiring-manager outreach

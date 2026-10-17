@@ -31,6 +31,12 @@ model Company {
   blocked       Boolean   @default(false) // service company / agency / your choice
   radarScore    Float?
   source        String // seed | radar | ats_probe | manual | job_source
+  website       String?
+  description   String? // one line on what they do
+  hiringEmail   String? // a public hiring contact (e.g. from a Hacker News post)
+  discoveredVia String? // funding | yc | hn — how the radar found it
+  radarCheckedAt DateTime? // when we last looked for its job board
+  radarNotes    Json? // raw details: round text, roles, source links
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -212,4 +218,12 @@ model Suppression {
   email     String   @id
   reason    String
   createdAt DateTime @default(now())
+}
+
+// Articles, posts and listings the radar has already read, so nothing is extracted twice.
+model RadarItem {
+  id          String   @id // article URL, "hn:<comment id>", "yc:<slug>"
+  source      String // inc42 | entrackr | yourstory | startuptalky | techcrunch | crunchbase | hn | yc
+  title       String
+  processedAt DateTime @default(now())
 }

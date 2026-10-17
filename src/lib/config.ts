@@ -10,7 +10,8 @@ export const ProfileSchema = z.object({
   name: z.string().min(1),
   email: z.email(),
   phone: z.string().min(8),
-  location: z.string().min(1),
+  location: z.string().min(1), // used on application forms
+  resume_location: z.string().optional(), // resume header; defaults to location
   links: z
     .object({
       linkedin: z.url(),
@@ -131,6 +132,11 @@ const ApifyRunSchema = z.object({
 });
 
 const SourcesSchema = z.object({
+  radar: z.object({
+    enrich_per_night: z.number().int().min(0),
+    yc: z.boolean(),
+    hn: z.boolean(),
+  }),
   apify: z.object({
     monthly_budget_usd: z.number().min(0),
     runs: z.array(ApifyRunSchema),

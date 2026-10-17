@@ -20,6 +20,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/jobs" className="hover:text-slate-100">
             Jobs
           </Link>
+          <Link href="/radar" className="hover:text-slate-100">
+            Radar
+          </Link>
           <Link href="/settings" className="hover:text-slate-100">
             Settings
           </Link>

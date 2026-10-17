@@ -3,7 +3,8 @@
 name: Your Name
 email: you@example.com
 phone: "+91 90000 00000"
-location: Bengaluru, Karnataka, India
+location: Bengaluru, Karnataka, India # application forms
+resume_location: India # resume header (optional; defaults to location)
 
 links:
   linkedin: https://www.linkedin.com/in/your-handle/

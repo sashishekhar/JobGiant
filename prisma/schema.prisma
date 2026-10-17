@@ -185,7 +185,7 @@ model Outreach {
   gmailDraftId  String?
   gmailMessageId String?
   gmailThreadId String?
-  status        String    @default("drafted") // drafted | queued | sent | replied | bounced | opted_out | skipped
+  status        String    @default("drafted") // drafted | sent | replied | bounced | opted_out | skipped
   sentAt        DateTime?
   followupDue   DateTime?
   followups     Int       @default(0)

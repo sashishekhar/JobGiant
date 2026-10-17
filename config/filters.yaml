@@ -89,12 +89,10 @@ tailoring:
 caps:
   applications_per_day: 15 # submitted automatically, per IST day
   per_company_per_30d: 2
-  outreach_sends_per_day: 15
   claude_calls_per_night: 60
   apify_usd_per_month: 4.5
 
-# Hiring-manager emails. Contacts and drafts are always prepared; they're only
-# sent when the auto-email switch in the app is on.
+# Hiring-manager emails: written nightly as Gmail drafts; you send them yourself.
 outreach:
   drafts_per_night: 6 # new first emails written per night
   hunter_lookups_per_night: 2 # Hunter's free plan has ~50 credits a month
@@ -105,4 +103,3 @@ outreach:
 
 schedule:
   nightly_time: "22:30"
-  outreach_window_ist: ["10:00", "12:30"]

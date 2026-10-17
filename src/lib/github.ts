@@ -8,7 +8,7 @@
 const WORKFLOW_FILE = "worker.yml";
 
 /** Must match the `command` options in .github/workflows/worker.yml. */
-export const WORKER_COMMANDS = ["nightly", "doctor", "doctor --llm", "radar", "fetch", "rank", "tailor", "apply", "outreach", "outreach --sync-only", "digest", "resume:base"] as const;
+export const WORKER_COMMANDS = ["nightly", "doctor", "doctor --llm", "radar", "fetch", "rank", "tailor", "apply", "outreach", "digest", "resume:base"] as const;
 export type WorkerCommand = (typeof WORKER_COMMANDS)[number];
 
 export interface WorkerRun {

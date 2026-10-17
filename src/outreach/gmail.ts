@@ -3,13 +3,13 @@
  * Env: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET (Google Cloud "Desktop app" OAuth
  * client) and GMAIL_REFRESH_TOKEN (from `npm run jg -- gmail:auth`).
  *
- * JobGiant never sends mail itself: it creates drafts. Drafts labelled
- * "JobGiant/queued" are sent by the Apps Script (apps-script/sender.gs) on
- * weekday mornings — and only queued when the auto-email switch is on.
+ * JobGiant never sends mail: it creates drafts (labelled "JobGiant") and you
+ * send them yourself from Gmail. It reads the threads back to see what you sent
+ * and who replied.
  */
 
 export const SCOPE = "https://www.googleapis.com/auth/gmail.modify";
-export const LABELS = { root: "JobGiant", queued: "JobGiant/queued", sent: "JobGiant/sent" } as const;
+export const LABELS = { root: "JobGiant" } as const;
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 

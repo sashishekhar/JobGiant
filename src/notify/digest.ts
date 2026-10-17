@@ -71,12 +71,11 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   }
   if (emails.length) {
     const n = (pred: (e: (typeof emails)[number]) => boolean) => emails.filter(pred).reduce((sum, e) => sum + e._count, 0);
-    const review = n((e) => e.status === "drafted" && e.needsReview);
+    const check = n((e) => e.status === "drafted" && e.needsReview);
     lines.push(
       "",
-      `<b>Emails</b>: sent ${n((e) => ["sent", "replied", "opted_out", "bounced"].includes(e.status))} · replied ${n((e) => e.status === "replied")} · ` +
-        `queued ${n((e) => e.status === "queued")} · drafts ${n((e) => e.status === "drafted" && !e.needsReview)}` +
-        (review ? ` · need you ${review}` : "") +
+      `<b>Emails</b>: drafts to send ${n((e) => e.status === "drafted")}${check ? ` (${check} to check first)` : ""} · ` +
+        `sent ${n((e) => ["sent", "replied", "opted_out", "bounced"].includes(e.status))} · replied ${n((e) => e.status === "replied")}` +
         (run.outreach?.stoppedBy ? ` · ⚠ ${escapeHtml(run.outreach.stoppedBy)}` : ""),
     );
   }

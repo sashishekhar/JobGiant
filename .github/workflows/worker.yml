@@ -20,7 +20,6 @@ on:
           - tailor
           - apply
           - outreach
-          - outreach --sync-only
           - digest
           - resume:base
       job_id:

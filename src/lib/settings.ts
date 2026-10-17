@@ -43,13 +43,12 @@ export async function saveSetting(name: SettingName, value: unknown): Promise<vo
 // ---------- automation switches (toggled in the app) ----------
 
 /**
- * Discovery (fetching jobs, finding contacts) always runs. These two switches
- * only control the steps that act on your behalf: when off, applications wait
- * in a review queue and emails stay as Gmail drafts.
+ * Discovery (fetching jobs, finding contacts, drafting emails) always runs.
+ * This switch only controls submitting applications on your behalf: when off,
+ * they wait in a review queue. Emails are never sent for you.
  */
 export const AutomationSchema = z.object({
   autoApply: z.boolean().default(false),
-  autoEmail: z.boolean().default(false),
 });
 export type Automation = z.infer<typeof AutomationSchema>;
 

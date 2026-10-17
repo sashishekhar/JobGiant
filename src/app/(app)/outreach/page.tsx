@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { getAutomation, getProfile } from "@/lib/settings";
-import { approveOutreachAction, skipOutreachAction } from "../actions";
+import { getProfile } from "@/lib/settings";
+import { discardOutreachAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
 const TABS = [
-  ["review", "Needs you"],
-  ["drafted", "Drafts"],
-  ["queued", "Queued"],
+  ["drafted", "To send"],
   ["sent", "Sent"],
   ["replied", "Replies"],
   ["all", "All"],
@@ -16,9 +14,7 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 const WHERE: Record<Tab, object> = {
-  review: { status: "drafted", needsReview: true },
-  drafted: { status: "drafted", needsReview: false },
-  queued: { status: "queued" },
+  drafted: { status: "drafted" },
   sent: { status: "sent" },
   replied: { status: { in: ["replied", "opted_out", "bounced"] } },
   all: {},
@@ -26,7 +22,6 @@ const WHERE: Record<Tab, object> = {
 
 const STATUS: Record<string, { text: string; cls: string }> = {
   drafted: { text: "draft", cls: "text-slate-400" },
-  queued: { text: "queued to send", cls: "text-blue-300" },
   sent: { text: "sent", cls: "text-emerald-400" },
   replied: { text: "replied", cls: "text-emerald-300" },
   opted_out: { text: "said no", cls: "text-slate-400" },
@@ -38,15 +33,14 @@ const DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", 
 export default async function OutreachPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab: raw } = await searchParams;
   const counts = await Promise.all(TABS.map(([t]) => prisma.outreach.count({ where: WHERE[t] })));
-  const tab: Tab = TABS.some(([t]) => t === raw) ? (raw as Tab) : counts[0] ? "review" : "all";
-  const [rows, automation, profile] = await Promise.all([
+  const tab: Tab = TABS.some(([t]) => t === raw) ? (raw as Tab) : counts[0] ? "drafted" : "all";
+  const [rows, profile] = await Promise.all([
     prisma.outreach.findMany({
       where: WHERE[tab],
       orderBy: { updatedAt: "desc" },
       take: 100,
       include: { person: { include: { company: true, emails: true } }, job: { select: { title: true, url: true } } },
     }),
-    getAutomation(),
     getProfile().catch(() => null),
   ]);
   const gmail = (path: string) => `https://mail.google.com/mail/?authuser=${encodeURIComponent(profile?.email ?? "")}#${path}`;
@@ -56,11 +50,8 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       <div>
         <h1 className="text-lg font-semibold">Outreach</h1>
         <p className="text-xs text-slate-500">
-          Emails to hiring managers and founders, written nightly as Gmail drafts. Auto-email is{" "}
-          <Link href="/" className={automation.autoEmail ? "text-emerald-400 underline" : "text-slate-300 underline"}>
-            {automation.autoEmail ? "on: approved drafts go out on weekday mornings" : "off: nothing is sent"}
-          </Link>
-          .
+          Emails to hiring managers and founders, written nightly as Gmail drafts. Nothing is sent for you: read, edit and send them from Gmail
+          (weekday mornings get the most replies). Sent emails, replies and follow-ups show up here after the nightly run.
         </p>
       </div>
 
@@ -82,7 +73,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
         {rows.map((o) => {
           const addr = o.person.emails.find((e) => e.address === o.toEmail);
           const status = STATUS[o.status] ?? { text: o.status, cls: "text-slate-400" };
-          const pending = o.status === "drafted" || o.status === "queued";
+          const pending = o.status === "drafted";
           return (
             <li key={o.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
               <div className="flex items-start justify-between gap-3">
@@ -117,7 +108,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                   </a>
                 </div>
               )}
-              {o.needsReview && o.reviewNote && <div className="mt-1 text-xs text-amber-400">Check: {o.reviewNote}</div>}
+              {o.needsReview && o.reviewNote && <div className="mt-1 text-xs text-amber-400">Check before sending: {o.reviewNote}</div>}
 
               <details className="mt-2">
                 <summary className="cursor-pointer text-sm text-slate-200">{o.subject}</summary>
@@ -125,22 +116,16 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
               </details>
 
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                {o.needsReview && pending && (
-                  <form action={approveOutreachAction}>
-                    <input type="hidden" name="outreachId" value={o.id} />
-                    <button className="rounded bg-emerald-700 px-2 py-1 text-white hover:bg-emerald-600">Looks good</button>
-                  </form>
-                )}
                 {pending && (
-                  <form action={skipOutreachAction}>
+                  <form action={discardOutreachAction}>
                     <input type="hidden" name="outreachId" value={o.id} />
-                    <button className="text-slate-500 hover:text-slate-200">Don&apos;t send</button>
+                    <button className="text-slate-500 hover:text-slate-200">Discard</button>
                   </form>
                 )}
                 {o.gmailThreadId &&
                   (pending && o.gmailMessageId ? (
-                    <a href={gmail(`drafts?compose=${o.gmailMessageId}`)} target="_blank" className="text-blue-300 underline">
-                      Edit in Gmail
+                    <a href={gmail(`drafts?compose=${o.gmailMessageId}`)} target="_blank" className="rounded bg-blue-700 px-2 py-1 text-white hover:bg-blue-600">
+                      Open draft in Gmail
                     </a>
                   ) : (
                     <a href={gmail(`all/${o.gmailThreadId}`)} target="_blank" className="text-blue-300 underline">

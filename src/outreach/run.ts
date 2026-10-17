@@ -2,7 +2,7 @@ import type { Company, Outreach, Prisma } from "@/generated/prisma/client";
 import { loadFilters, type Profile } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
-import { getAutomation, getMasterResume, getProfile } from "@/lib/settings";
+import { getMasterResume, getProfile } from "@/lib/settings";
 import { ClaudeQuotaError } from "@/llm/claude";
 import { domainOf } from "@/radar/detect";
 import { findWebsites } from "@/radar/sources";
@@ -10,17 +10,16 @@ import { candidateSummary } from "@/rank/review";
 import { classifyReply, draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
 import { createDraft, deleteDraft, getThread, gmailConfigured, NotFoundError, type ThreadMessage } from "./gmail";
 import { contactRank, findPeople, hunterConfigured, HunterQuotaError, hunterSearchesLeft, trustedAddress } from "./people";
-import { cleanUpSkipped, queueDrafts, setStatus, unqueueAll } from "./queue";
 
 /**
  * Hiring-manager outreach, every night:
- *   sync Gmail (sent / replied / bounced / opted out) → pause or queue drafts per
- *   the auto-email switch → write follow-ups that are due → pick companies, check
- *   they're worth it, find a contact, write a first email as a Gmail draft.
+ *   sync Gmail (what you sent, replies, bounces, opt-outs) → write follow-ups
+ *   that are due → pick companies, check they're worth it, find a contact,
+ *   write a first email as a Gmail draft.
  *
- * Nothing is sent from here. Drafts labelled "JobGiant/queued" are sent by the
- * Apps Script on weekday mornings; drafts are only queued while auto-email is on
- * and the draft doesn't need your review (unverified address, failed a check).
+ * Nothing is ever sent from here: you read, edit and send the drafts yourself.
+ * Drafts with something to check first (unverified address, failed a check)
+ * carry a note in the app.
  */
 
 const log = logger("outreach");
@@ -38,8 +37,6 @@ export interface OutreachStats {
   drafted: number;
   needsReview: number;
   followups: number;
-  queued: number;
-  unqueued: number;
   stoppedBy: string | null;
 }
 
@@ -53,10 +50,10 @@ const newStats = (): OutreachStats => ({
   drafted: 0,
   needsReview: 0,
   followups: 0,
-  queued: 0,
-  unqueued: 0,
   stoppedBy: null,
 });
+
+const setStatus = (id: number, data: Prisma.OutreachUpdateInput) => prisma.outreach.update({ where: { id }, data });
 
 async function suppress(email: string, reason: string): Promise<void> {
   await prisma.suppression.upsert({ where: { email }, create: { email, reason }, update: { reason } });
@@ -68,7 +65,7 @@ const isSent = (m: ThreadMessage) => m.labelIds.includes("SENT") && !m.labelIds.
 const isDraft = (m: ThreadMessage) => m.labelIds.includes("DRAFT");
 
 async function syncThreads(stats: OutreachStats, followupDays: number): Promise<void> {
-  const rows = await prisma.outreach.findMany({ where: { gmailThreadId: { not: null }, status: { in: ["drafted", "queued", "sent"] } }, orderBy: { createdAt: "asc" } });
+  const rows = await prisma.outreach.findMany({ where: { gmailThreadId: { not: null }, status: { in: ["drafted", "sent"] } }, orderBy: { createdAt: "asc" } });
   const threads = new Map<string, Outreach[]>();
   for (const r of rows) threads.set(r.gmailThreadId!, [...(threads.get(r.gmailThreadId!) ?? []), r]);
 
@@ -107,8 +104,8 @@ async function syncThreads(stats: OutreachStats, followupDays: number): Promise<
     const outcome = classifyReply(last.from, last.snippet);
     for (const r of list) {
       if (r.status === "sent") await setStatus(r.id, { status: outcome, repliedAt: new Date(last.internalDate), followupDue: null });
-      else if (r.status === "drafted" || r.status === "queued") {
-        // A follow-up still waiting: never send it after they've answered.
+      else if (r.status === "drafted") {
+        // A follow-up still waiting: drop it, they've answered.
         if (r.gmailDraftId) await deleteDraft(r.gmailDraftId);
         await setStatus(r.id, { status: "skipped", reviewNote: "they replied first" });
       }
@@ -121,7 +118,15 @@ async function syncThreads(stats: OutreachStats, followupDays: number): Promise<
   }
 }
 
-// ---------- 3. follow-ups ----------
+/** Discarded in the app while Gmail wasn't reachable from there: delete the Gmail draft now. */
+async function cleanUpDiscarded(): Promise<void> {
+  for (const r of await prisma.outreach.findMany({ where: { status: "skipped", gmailDraftId: { not: null } } })) {
+    await deleteDraft(r.gmailDraftId!);
+    await setStatus(r.id, { gmailDraftId: null });
+  }
+}
+
+// ---------- 2. follow-ups ----------
 
 const firstName = (person: { name: string }, method: string) => (method === "public" ? null : person.name.split(/\s+/)[0] || null);
 
@@ -151,7 +156,7 @@ async function writeFollowups(profile: Profile, stats: OutreachStats): Promise<v
   }
 }
 
-// ---------- 4. new first emails ----------
+// ---------- 3. new first emails ----------
 
 type CompanyRow = Company & { _count: { people: number } };
 
@@ -359,17 +364,14 @@ async function writeFirstEmails(
 
 export async function runOutreach(opts: { syncOnly?: boolean; limit?: number } = {}): Promise<OutreachStats> {
   const stats = newStats();
-  const filters = loadFilters();
-  const cfg = filters.outreach;
+  const cfg = loadFilters().outreach;
   const gmail = gmailConfigured();
   if (!gmail) log.warn("Gmail isn't connected yet (run `npm run jg -- gmail:auth`): drafts are kept in the app only");
 
   if (gmail) {
     await syncThreads(stats, cfg.followup_after_days);
-    await cleanUpSkipped();
+    await cleanUpDiscarded();
   }
-  const { autoEmail } = await getAutomation();
-  if (gmail && !autoEmail) stats.unqueued = await unqueueAll();
 
   if (!opts.syncOnly) {
     const [profile, master] = await Promise.all([getProfile(), getMasterResume()]);
@@ -381,11 +383,10 @@ export async function runOutreach(opts: { syncOnly?: boolean; limit?: number } =
     await writeFirstEmails(profile, candidateSummary(profile, master), cfg, { gmail, limit: opts.limit }, stats);
   }
 
-  if (gmail && autoEmail) stats.queued = await queueDrafts(filters.caps.outreach_sends_per_day);
   log.info(
     `sent ${stats.sent} · replies ${stats.replied} · bounced ${stats.bounced} · opted out ${stats.optedOut} · ` +
       `checked ${stats.triaged} companies · ${stats.lookedUp} Hunter lookups · drafted ${stats.drafted} (${stats.needsReview} need review) · ` +
-      `follow-ups ${stats.followups} · queued ${stats.queued}${stats.unqueued ? ` · unqueued ${stats.unqueued}` : ""}${stats.stoppedBy ? ` · stopped: ${stats.stoppedBy}` : ""}`,
+      `follow-ups ${stats.followups}${stats.stoppedBy ? ` · stopped: ${stats.stoppedBy}` : ""}`,
   );
   return stats;
 }

@@ -86,7 +86,6 @@ export default async function HomePage() {
           {(
             [
               ["autoApply", "Auto-apply", "Submit applications on supported job forms, within daily caps. Off: matches wait in a review queue."],
-              ["autoEmail", "Auto-email", "Send hiring-manager emails on weekday mornings. Off: emails stay as Gmail drafts."],
             ] as const
           ).map(([key, label, help]) => {
             const on = automation[key];
@@ -107,7 +106,7 @@ export default async function HomePage() {
               </form>
             );
           })}
-          <p className="text-xs text-slate-500">Finding jobs and contacts always runs nightly, whatever these are set to.</p>
+          <p className="text-xs text-slate-500">Finding jobs and contacts and drafting emails always run nightly. Emails are never sent for you.</p>
         </div>
       </Card>
 

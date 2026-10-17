@@ -81,8 +81,8 @@ program
 
 program
   .command("outreach")
-  .description("hiring-manager emails: sync Gmail, write follow-ups, find contacts, draft new emails (queued only if auto-email is on)")
-  .option("--sync-only", "only sync Gmail and apply the auto-email switch")
+  .description("hiring-manager emails: sync Gmail, write follow-ups, find contacts, draft new emails (you send them from Gmail)")
+  .option("--sync-only", "only sync Gmail (what you sent, replies, bounces)")
   .option("--limit <n>", "at most this many new first emails")
   .action(async (opts: { syncOnly?: boolean; limit?: string }) => {
     await runOutreach({ syncOnly: opts.syncOnly, limit: opts.limit ? Number(opts.limit) : undefined });
@@ -183,16 +183,11 @@ program
 
 program
   .command("automation")
-  .description("show or change the auto-apply / auto-email switches (same as the toggles in the app)")
+  .description("show or change the auto-apply switch (same as the toggle in the app)")
   .option("--apply <on|off>", "turn auto-apply on or off")
-  .option("--email <on|off>", "turn auto-email on or off")
-  .action(async (opts: { apply?: string; email?: string }) => {
-    const toBool = (v?: string) => (v === undefined ? undefined : v === "on");
-    const patch = { autoApply: toBool(opts.apply), autoEmail: toBool(opts.email) };
-    const state = Object.values(patch).some((v) => v !== undefined)
-      ? await setAutomation(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)))
-      : await getAutomation();
-    console.log(`auto-apply: ${state.autoApply ? "ON" : "off"}   auto-email: ${state.autoEmail ? "ON" : "off"}`);
+  .action(async (opts: { apply?: string }) => {
+    const state = opts.apply ? await setAutomation({ autoApply: opts.apply === "on" }) : await getAutomation();
+    console.log(`auto-apply: ${state.autoApply ? "ON" : "off"}`);
   });
 
 program

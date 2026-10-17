@@ -20,6 +20,8 @@ import { renderAndUpload } from "@/resume/render";
 import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
 import { runTailor } from "@/resume/run";
 import { runApply } from "@/apply/run";
+import { gmailAuth } from "@/outreach/auth";
+import { runOutreach } from "@/outreach/run";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
@@ -78,6 +80,22 @@ program
   });
 
 program
+  .command("outreach")
+  .description("hiring-manager emails: sync Gmail, write follow-ups, find contacts, draft new emails (queued only if auto-email is on)")
+  .option("--sync-only", "only sync Gmail and apply the auto-email switch")
+  .option("--limit <n>", "at most this many new first emails")
+  .action(async (opts: { syncOnly?: boolean; limit?: string }) => {
+    await runOutreach({ syncOnly: opts.syncOnly, limit: opts.limit ? Number(opts.limit) : undefined });
+  });
+
+program
+  .command("gmail:auth")
+  .description("connect Gmail once (opens Google sign-in) and save GMAIL_REFRESH_TOKEN to .env")
+  .action(async () => {
+    await gmailAuth();
+  });
+
+program
   .command("digest")
   .description("send the Telegram digest now (or print it with --print)")
   .option("--print", "print instead of sending")
@@ -102,7 +120,7 @@ program
 
 program
   .command("nightly")
-  .description("the scheduled run: radar → fetch → rank → tailor → apply → digest")
+  .description("the scheduled run: radar → fetch → rank → tailor → apply → outreach → digest")
   .action(async () => {
     // Radar first, so job boards it finds are fetched tonight. A radar failure never blocks the rest.
     await runRadar().catch((err: Error) => console.warn(`radar failed: ${err.message}`));
@@ -114,7 +132,12 @@ program
     const rankStats = await runRank();
     await runTailor();
     await runApply();
-    await sendDigest({ fetch: fetchStats, rank: rankStats }).catch((err: Error) => console.warn(`digest failed: ${err.message}`));
+    // Outreach failing (Gmail, Hunter) never blocks the digest.
+    const outreachStats = await runOutreach().catch((err: Error) => {
+      console.warn(`outreach failed: ${err.message}`);
+      return undefined;
+    });
+    await sendDigest({ fetch: fetchStats, rank: rankStats, outreach: outreachStats }).catch((err: Error) => console.warn(`digest failed: ${err.message}`));
   });
 
 program

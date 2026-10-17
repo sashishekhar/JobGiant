@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/" className="font-semibold">
           JobGiant
         </Link>
-        <nav className="flex gap-4 text-sm text-slate-400">
+        <nav className="flex min-w-0 gap-3 overflow-x-auto whitespace-nowrap text-sm text-slate-400">
           <Link href="/" className="hover:text-slate-100">
             Home
           </Link>
@@ -22,6 +22,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <Link href="/radar" className="hover:text-slate-100">
             Radar
+          </Link>
+          <Link href="/outreach" className="hover:text-slate-100">
+            Outreach
           </Link>
           <Link href="/settings" className="hover:text-slate-100">
             Settings

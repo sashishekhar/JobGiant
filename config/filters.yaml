@@ -93,6 +93,16 @@ caps:
   claude_calls_per_night: 60
   apify_usd_per_month: 4.5
 
+# Hiring-manager emails. Contacts and drafts are always prepared; they're only
+# sent when the auto-email switch in the app is on.
+outreach:
+  drafts_per_night: 6 # new first emails written per night
+  hunter_lookups_per_night: 2 # Hunter's free plan has ~50 credits a month
+  triage_per_night: 30 # companies Claude checks are worth emailing (builds software, hires in India/remote)
+  min_radar_score: 40 # radar companies below this aren't emailed (job-linked ones always are)
+  followup_after_days: 7 # one follow-up in the same thread if there's no reply
+  recontact_after_days: 120 # never email the same company again within this
+
 schedule:
   nightly_time: "22:30"
   outreach_window_ist: ["10:00", "12:30"]

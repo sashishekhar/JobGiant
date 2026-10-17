@@ -95,10 +95,7 @@ export default async function HomePage() {
                 <input type="hidden" name="key" value={key} />
                 <input type="hidden" name="value" value={on ? "off" : "on"} />
                 <div>
-                  <div className="text-sm font-medium">
-                    {label}
-                    {key === "autoEmail" && <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-normal text-slate-400">coming soon</span>}
-                  </div>
+                  <div className="text-sm font-medium">{label}</div>
                   <div className="text-xs text-slate-500">{help}</div>
                 </div>
                 <button

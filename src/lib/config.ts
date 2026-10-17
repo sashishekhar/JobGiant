@@ -89,6 +89,14 @@ const FiltersSchema = z.object({
     claude_calls_per_night: z.number().int().positive(),
     apify_usd_per_month: z.number().min(0),
   }),
+  outreach: z.object({
+    drafts_per_night: z.number().int().min(0),
+    hunter_lookups_per_night: z.number().int().min(0),
+    triage_per_night: z.number().int().min(0),
+    min_radar_score: z.number().min(0),
+    followup_after_days: z.number().int().positive(),
+    recontact_after_days: z.number().int().positive(),
+  }),
   schedule: z.object({
     nightly_time: z.string().regex(/^\d{2}:\d{2}$/),
     outreach_window_ist: z.tuple([z.string(), z.string()]),

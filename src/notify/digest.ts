@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
+import type { OutreachStats } from "@/outreach/run";
 import type { SourceStats } from "@/pipeline/fetch";
 import type { RankStats } from "@/rank";
 import { escapeHtml, sendTelegram, telegramConfigured } from "./telegram";
@@ -23,12 +24,12 @@ function jobLine(j: { title: string; url: string; fitScore: number | null; salar
   return `• <a href="${escapeHtml(j.url)}">${escapeHtml(j.title)}</a> — ${escapeHtml(j.company.name)}${fit}\n   <i>${escapeHtml(j.salaryEvidence ?? "")}</i>`;
 }
 
-export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats } = {}): Promise<string> {
+export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats; outreach?: OutreachStats } = {}): Promise<string> {
   const since = (await lastSentAt()) ?? new Date(Date.now() - 86_400_000);
   const include = { company: { select: { name: true } } } as const;
   const month = new Date().toISOString().slice(0, 7);
 
-  const [kits, shortlist, unknownSalary, openJobs, applied, budget] = await Promise.all([
+  const [kits, shortlist, unknownSalary, openJobs, applied, budget, emails, replies] = await Promise.all([
     prisma.application.groupBy({ by: ["status"], where: { updatedAt: { gte: since } }, _count: true }),
     prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
     prisma.job.findMany({
@@ -40,6 +41,8 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     prisma.job.count({ where: { closedAt: null } }),
     prisma.application.count(),
     prisma.budget.findUnique({ where: { month } }),
+    prisma.outreach.groupBy({ by: ["status", "needsReview"], where: { kind: "initial" }, _count: true }),
+    prisma.outreach.findMany({ where: { status: "replied", repliedAt: { gte: since } }, include: { person: { include: { company: { select: { name: true } } } } } }),
   ]);
   const fresh = shortlist.filter((j) => j.firstSeen >= since || (j.rankedAt && j.rankedAt >= since && j.fitScore !== null));
 
@@ -62,6 +65,22 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     );
   }
 
+  if (replies.length) {
+    lines.push("", `<b>📬 Replies (${replies.length})</b>`);
+    for (const r of replies) lines.push(`• ${escapeHtml(r.person.name)} — ${escapeHtml(r.person.company.name)}: “${escapeHtml(r.subject)}”`);
+  }
+  if (emails.length) {
+    const n = (pred: (e: (typeof emails)[number]) => boolean) => emails.filter(pred).reduce((sum, e) => sum + e._count, 0);
+    const review = n((e) => e.status === "drafted" && e.needsReview);
+    lines.push(
+      "",
+      `<b>Emails</b>: sent ${n((e) => ["sent", "replied", "opted_out", "bounced"].includes(e.status))} · replied ${n((e) => e.status === "replied")} · ` +
+        `queued ${n((e) => e.status === "queued")} · drafts ${n((e) => e.status === "drafted" && !e.needsReview)}` +
+        (review ? ` · need you ${review}` : "") +
+        (run.outreach?.stoppedBy ? ` · ⚠ ${escapeHtml(run.outreach.stoppedBy)}` : ""),
+    );
+  }
+
   if (unknownSalary.length) {
     lines.push("", "<b>Good fit, salary not listed</b>");
     for (const j of unknownSalary) lines.push(jobLine(j));
@@ -80,7 +99,7 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   return lines.join("\n");
 }
 
-export async function sendDigest(run: { fetch?: SourceStats[]; rank?: RankStats } = {}): Promise<boolean> {
+export async function sendDigest(run: { fetch?: SourceStats[]; rank?: RankStats; outreach?: OutreachStats } = {}): Promise<boolean> {
   if (!telegramConfigured()) {
     log.info("Telegram not configured; skipping the digest");
     return false;

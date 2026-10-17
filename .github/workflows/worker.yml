@@ -19,6 +19,8 @@ on:
           - rank
           - tailor
           - apply
+          - outreach
+          - outreach --sync-only
           - digest
           - resume:base
       job_id:
@@ -48,6 +50,10 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       APP_URL: ${{ secrets.APP_URL }}
+      GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+      GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+      GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+      HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
       # Passed through env (not interpolated into the script) so input can't inject shell.
       JG_COMMAND: ${{ inputs.command || 'nightly' }}
       JG_JOB_ID: ${{ inputs.job_id }}
@@ -83,7 +89,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Apply database migrations
-        run: npx prisma migrate deploy
+        # Neon scales to zero; retry while it wakes up.
+        run: for i in 1 2 3; do npx prisma migrate deploy && exit 0; sleep 15; done; exit 1
 
       - name: Run
         run: |

@@ -7,7 +7,9 @@ import { approveAnswers } from "@/apply/approve";
 import { ConfigError } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
-import { saveSetting, setAutomation, type SettingName } from "@/lib/settings";
+import { getAutomation, saveSetting, setAutomation, type SettingName } from "@/lib/settings";
+import { deleteDraft, gmailConfigured } from "@/outreach/gmail";
+import { queueDrafts, setStatus, unqueueAll } from "@/outreach/queue";
 
 export interface ActionResult {
   ok: boolean;
@@ -54,8 +56,52 @@ export async function setAutomationAction(form: FormData): Promise<void> {
   await requireUser();
   const key = String(form.get("key"));
   if (key !== "autoApply" && key !== "autoEmail") return;
-  await setAutomation({ [key]: form.get("value") === "on" });
+  const on = form.get("value") === "on";
+  await setAutomation({ [key]: on });
+  if (key === "autoEmail") await applyEmailSwitch(on);
   revalidatePath("/");
+  revalidatePath("/outreach");
+}
+
+/**
+ * Turning auto-email off must empty the send queue before the next morning: done
+ * right here when the app can reach Gmail, otherwise by the worker. Turning it on
+ * queues approved drafts through the worker (it knows the daily cap).
+ */
+async function applyEmailSwitch(on: boolean): Promise<void> {
+  try {
+    if (!on && gmailConfigured()) await unqueueAll();
+    else await startWorker("outreach --sync-only");
+  } catch (err) {
+    console.warn(`auto-email switch: ${(err as Error).message} (the nightly run will apply it)`);
+  }
+}
+
+/** "Looks good": the draft no longer waits for you; it's queued if auto-email is on. */
+export async function approveOutreachAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("outreachId"));
+  if (!Number.isInteger(id)) return;
+  await setStatus(id, { needsReview: false, reviewNote: null });
+  if ((await getAutomation()).autoEmail && gmailConfigured()) await queueDrafts(Number.MAX_SAFE_INTEGER, id);
+  revalidatePath("/outreach");
+}
+
+/** "Don't send": deletes the Gmail draft (now, or on the worker's next run). */
+export async function skipOutreachAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("outreachId"));
+  if (!Number.isInteger(id)) return;
+  const row = await prisma.outreach.findUnique({ where: { id } });
+  if (!row || !["drafted", "queued"].includes(row.status)) return;
+  if (row.gmailDraftId && gmailConfigured()) {
+    await deleteDraft(row.gmailDraftId);
+    await setStatus(id, { status: "skipped", gmailDraftId: null });
+  } else {
+    await setStatus(id, { status: "skipped" });
+    if (row.status === "queued") await startWorker("outreach --sync-only").catch(() => undefined);
+  }
+  revalidatePath("/outreach");
 }
 
 /** "Not interested": ranking never shortlists this job again. */

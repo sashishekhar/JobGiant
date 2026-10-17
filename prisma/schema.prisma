@@ -37,6 +37,8 @@ model Company {
   discoveredVia String? // funding | yc | hn — how the radar found it
   radarCheckedAt DateTime? // when we last looked for its job board
   radarNotes    Json? // raw details: round text, roles, source links
+  emailPattern  String? // e.g. "{first}.{last}" (from Hunter)
+  peopleCheckedAt DateTime? // when we last looked up people to contact (one Hunter lookup per company)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -163,7 +165,7 @@ model EmailAddr {
   personId     Int
   person       Person  @relation(fields: [personId], references: [id])
   address      String  @unique
-  method       String // apollo | hunter | public | pattern
+  method       String // hunter | public | pattern
   verification String? // verified | mx_only | catch_all | unknown | bounced
   confidence   Float?
 }
@@ -174,16 +176,24 @@ model Outreach {
   person        Person    @relation(fields: [personId], references: [id])
   jobId         Int?
   job           Job?      @relation(fields: [jobId], references: [id])
+  toEmail       String
+  kind          String    @default("initial") // initial | followup
   subject       String
   body          String
+  needsReview   Boolean   @default(false) // e.g. guessed address, or the draft failed a check
+  reviewNote    String?
   gmailDraftId  String?
+  gmailMessageId String?
   gmailThreadId String?
-  status        String    @default("queued") // queued | sent | replied | bounced | opted_out
+  status        String    @default("drafted") // drafted | queued | sent | replied | bounced | opted_out | skipped
   sentAt        DateTime?
   followupDue   DateTime?
   followups     Int       @default(0)
   repliedAt     DateTime?
   createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@index([status])
 }
 
 // Your profile and master resume (validated JSON), editable from the app.

@@ -1,4 +1,4 @@
-import type { Company, Outreach, Prisma } from "@/generated/prisma/client";
+import type { Company, Prisma } from "@/generated/prisma/client";
 import { loadFilters, type Profile } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
@@ -7,19 +7,18 @@ import { ClaudeQuotaError } from "@/llm/claude";
 import { domainOf } from "@/radar/detect";
 import { findWebsites } from "@/radar/sources";
 import { candidateSummary } from "@/rank/review";
-import { classifyReply, draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
-import { createDraft, deleteDraft, getThread, gmailConfigured, NotFoundError, type ThreadMessage } from "./gmail";
+import { draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
 import { contactRank, findPeople, hunterConfigured, HunterQuotaError, hunterSearchesLeft, trustedAddress } from "./people";
 
 /**
  * Hiring-manager outreach, every night:
- *   sync Gmail (what you sent, replies, bounces, opt-outs) → write follow-ups
- *   that are due → pick companies, check they're worth it, find a contact,
- *   write a first email as a Gmail draft.
+ *   write follow-ups that are due → pick companies, check they're worth it,
+ *   find a contact, write a first email.
  *
- * Nothing is ever sent from here: you read, edit and send the drafts yourself.
+ * Nothing is ever sent from here. Drafts wait in the app; you send them from
+ * your own mail and mark them sent (and later replied / said no / bounced).
  * Drafts with something to check first (unverified address, failed a check)
- * carry a note in the app.
+ * carry a note.
  */
 
 const log = logger("outreach");
@@ -28,10 +27,6 @@ const STAGE: Record<string, string> = { pre_seed: "pre-seed", seed: "seed", seri
 const MONTH = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" });
 
 export interface OutreachStats {
-  sent: number;
-  replied: number;
-  bounced: number;
-  optedOut: number;
   triaged: number;
   lookedUp: number;
   drafted: number;
@@ -41,10 +36,6 @@ export interface OutreachStats {
 }
 
 const newStats = (): OutreachStats => ({
-  sent: 0,
-  replied: 0,
-  bounced: 0,
-  optedOut: 0,
   triaged: 0,
   lookedUp: 0,
   drafted: 0,
@@ -55,108 +46,37 @@ const newStats = (): OutreachStats => ({
 
 const setStatus = (id: number, data: Prisma.OutreachUpdateInput) => prisma.outreach.update({ where: { id }, data });
 
-async function suppress(email: string, reason: string): Promise<void> {
-  await prisma.suppression.upsert({ where: { email }, create: { email, reason }, update: { reason } });
-}
-
-// ---------- 1. what happened in Gmail ----------
-
-const isSent = (m: ThreadMessage) => m.labelIds.includes("SENT") && !m.labelIds.includes("DRAFT");
-const isDraft = (m: ThreadMessage) => m.labelIds.includes("DRAFT");
-
-async function syncThreads(stats: OutreachStats, followupDays: number): Promise<void> {
-  const rows = await prisma.outreach.findMany({ where: { gmailThreadId: { not: null }, status: { in: ["drafted", "sent"] } }, orderBy: { createdAt: "asc" } });
-  const threads = new Map<string, Outreach[]>();
-  for (const r of rows) threads.set(r.gmailThreadId!, [...(threads.get(r.gmailThreadId!) ?? []), r]);
-
-  for (const [threadId, list] of threads) {
-    let msgs: ThreadMessage[];
-    try {
-      msgs = await getThread(threadId);
-    } catch (err) {
-      if (!(err instanceof NotFoundError)) throw err;
-      for (const r of list) if (r.status !== "sent") await setStatus(r.id, { status: "skipped", reviewNote: "draft deleted in Gmail" });
-      continue;
-    }
-
-    for (const r of list) {
-      if (r.status === "sent") continue;
-      const after = r.createdAt.getTime() - 60_000;
-      const sent = msgs.find((m) => isSent(m) && m.internalDate >= after);
-      if (sent) {
-        r.status = "sent";
-        r.sentAt = new Date(sent.internalDate);
-        const followupDue = r.kind === "initial" && r.followups === 0 ? new Date(r.sentAt.getTime() + followupDays * DAY) : null;
-        await setStatus(r.id, { status: "sent", sentAt: r.sentAt, gmailMessageId: sent.id, followupDue });
-        stats.sent++;
-      } else if (!msgs.some((m) => isDraft(m) && m.internalDate >= after)) {
-        r.status = "skipped";
-        await setStatus(r.id, { status: "skipped", reviewNote: "draft deleted in Gmail" });
-      }
-    }
-
-    const sentTimes = list.filter((r) => r.status === "sent" && r.sentAt).map((r) => r.sentAt!.getTime());
-    if (!sentTimes.length) continue;
-    const inbound = msgs.filter((m) => !m.labelIds.includes("SENT") && !isDraft(m) && m.internalDate > Math.min(...sentTimes));
-    const last = inbound.at(-1);
-    if (!last) continue;
-
-    const outcome = classifyReply(last.from, last.snippet);
-    for (const r of list) {
-      if (r.status === "sent") await setStatus(r.id, { status: outcome, repliedAt: new Date(last.internalDate), followupDue: null });
-      else if (r.status === "drafted") {
-        // A follow-up still waiting: drop it, they've answered.
-        if (r.gmailDraftId) await deleteDraft(r.gmailDraftId);
-        await setStatus(r.id, { status: "skipped", reviewNote: "they replied first" });
-      }
-    }
-    const to = list[0]!.toEmail;
-    if (outcome !== "replied") await suppress(to, outcome);
-    if (outcome === "bounced") await prisma.emailAddr.updateMany({ where: { address: to }, data: { verification: "bounced" } });
-    stats[outcome === "replied" ? "replied" : outcome === "bounced" ? "bounced" : "optedOut"]++;
-    log.info(`${to}: ${outcome.replace("_", " ")}`);
-  }
-}
-
-/** Discarded in the app while Gmail wasn't reachable from there: delete the Gmail draft now. */
-async function cleanUpDiscarded(): Promise<void> {
-  for (const r of await prisma.outreach.findMany({ where: { status: "skipped", gmailDraftId: { not: null } } })) {
-    await deleteDraft(r.gmailDraftId!);
-    await setStatus(r.id, { gmailDraftId: null });
-  }
-}
-
-// ---------- 2. follow-ups ----------
+// ---------- 1. follow-ups ----------
 
 const firstName = (person: { name: string }, method: string) => (method === "public" ? null : person.name.split(/\s+/)[0] || null);
 
-async function writeFollowups(profile: Profile, stats: OutreachStats): Promise<void> {
-  const due = await prisma.outreach.findMany({
-    where: { kind: "initial", status: "sent", followups: 0, followupDue: { lte: new Date() }, gmailThreadId: { not: null } },
+/**
+ * A week after you mark an email sent with no answer marked, a follow-up draft
+ * appears. It quotes the first email, since it may not land in the same thread.
+ */
+async function writeFollowups(profile: Profile, followupDays: number, stats: OutreachStats): Promise<void> {
+  const sent = await prisma.outreach.findMany({
+    where: { kind: "initial", status: "sent", followups: 0, sentAt: { not: null } },
     include: { person: { include: { company: true, emails: true } } },
   });
-  for (const o of due) {
-    const msgs = await getThread(o.gmailThreadId!).catch(() => null);
-    const original = msgs?.find((m) => m.id === o.gmailMessageId) ?? msgs?.find(isSent);
-    if (!original?.messageIdHeader) {
-      await setStatus(o.id, { followupDue: null });
+  for (const o of sent) {
+    const due = new Date(o.sentAt!.getTime() + followupDays * DAY);
+    if (due.getTime() > Date.now()) {
+      if (!o.followupDue) await setStatus(o.id, { followupDue: due }); // shown in the app
       continue;
     }
     const method = o.person.emails.find((e) => e.address === o.toEmail)?.method ?? "hunter";
     const subject = /^re:/i.test(o.subject) ? o.subject : `Re: ${o.subject}`;
-    const body = followupEmail({ firstName: firstName(o.person, method), company: o.person.company.name, profile });
-    const d = await createDraft({ to: o.toEmail, subject, body, inReplyTo: original.messageIdHeader }, o.gmailThreadId!);
+    const body = followupEmail({ firstName: firstName(o.person, method), company: o.person.company.name, profile, original: { sentAt: o.sentAt!, body: o.body } });
     await prisma.$transaction([
-      prisma.outreach.create({
-        data: { personId: o.personId, jobId: o.jobId, toEmail: o.toEmail, kind: "followup", subject, body, gmailDraftId: d.draftId, gmailMessageId: d.messageId, gmailThreadId: d.threadId },
-      }),
+      prisma.outreach.create({ data: { personId: o.personId, jobId: o.jobId, toEmail: o.toEmail, kind: "followup", subject, body } }),
       prisma.outreach.update({ where: { id: o.id }, data: { followups: { increment: 1 }, followupDue: null } }),
     ]);
     stats.followups++;
   }
 }
 
-// ---------- 3. new first emails ----------
+// ---------- 2. new first emails ----------
 
 type CompanyRow = Company & { _count: { people: number } };
 
@@ -282,16 +202,11 @@ async function bestContact(companyId: number) {
     .sort((a, b) => a.rank - b.rank || (b.email.confidence ?? 0) - (a.email.confidence ?? 0))[0];
 }
 
-async function pushDraft(o: Outreach): Promise<void> {
-  const d = await createDraft({ to: o.toEmail, subject: o.subject, body: o.body });
-  await setStatus(o.id, { gmailDraftId: d.draftId, gmailMessageId: d.messageId, gmailThreadId: d.threadId });
-}
-
 async function writeFirstEmails(
   profile: Profile,
   candidate: string,
   cfg: ReturnType<typeof loadFilters>["outreach"],
-  opts: { gmail: boolean; limit?: number },
+  opts: { limit?: number },
   stats: OutreachStats,
 ): Promise<void> {
   const limit = opts.limit ?? cfg.drafts_per_night;
@@ -342,7 +257,7 @@ async function writeFirstEmails(
         : [`address not verified (${contact.email.verification ?? "unknown"}${contact.email.confidence ? `, ${contact.email.confidence}% confidence` : ""})`]),
       ...result.problems,
     ];
-    const row = await prisma.outreach.create({
+    await prisma.outreach.create({
       data: {
         personId: contact.person.id,
         jobId: t.job?.id ?? null,
@@ -353,7 +268,6 @@ async function writeFirstEmails(
         reviewNote: notes.join("; ") || null,
       },
     });
-    if (opts.gmail) await pushDraft(row);
     stats.drafted++;
     if (notes.length) stats.needsReview++;
     log.info(`drafted for ${contact.person.name} (${contact.person.role ?? "contact"}) at ${c.name}${notes.length ? ` — needs review: ${notes.join("; ")}` : ""}`);
@@ -362,30 +276,14 @@ async function writeFirstEmails(
 
 // ---------- the run ----------
 
-export async function runOutreach(opts: { syncOnly?: boolean; limit?: number } = {}): Promise<OutreachStats> {
+export async function runOutreach(opts: { limit?: number } = {}): Promise<OutreachStats> {
   const stats = newStats();
   const cfg = loadFilters().outreach;
-  const gmail = gmailConfigured();
-  if (!gmail) log.warn("Gmail isn't connected yet (run `npm run jg -- gmail:auth`): drafts are kept in the app only");
-
-  if (gmail) {
-    await syncThreads(stats, cfg.followup_after_days);
-    await cleanUpDiscarded();
-  }
-
-  if (!opts.syncOnly) {
-    const [profile, master] = await Promise.all([getProfile(), getMasterResume()]);
-    if (gmail) {
-      await writeFollowups(profile, stats);
-      // Drafts written before Gmail was connected.
-      for (const o of await prisma.outreach.findMany({ where: { status: "drafted", gmailDraftId: null } })) await pushDraft(o);
-    }
-    await writeFirstEmails(profile, candidateSummary(profile, master), cfg, { gmail, limit: opts.limit }, stats);
-  }
-
+  const [profile, master] = await Promise.all([getProfile(), getMasterResume()]);
+  await writeFollowups(profile, cfg.followup_after_days, stats);
+  await writeFirstEmails(profile, candidateSummary(profile, master), cfg, opts, stats);
   log.info(
-    `sent ${stats.sent} · replies ${stats.replied} · bounced ${stats.bounced} · opted out ${stats.optedOut} · ` +
-      `checked ${stats.triaged} companies · ${stats.lookedUp} Hunter lookups · drafted ${stats.drafted} (${stats.needsReview} need review) · ` +
+    `checked ${stats.triaged} companies · ${stats.lookedUp} Hunter lookups · drafted ${stats.drafted} (${stats.needsReview} to check first) · ` +
       `follow-ups ${stats.followups}${stats.stoppedBy ? ` · stopped: ${stats.stoppedBy}` : ""}`,
   );
   return stats;

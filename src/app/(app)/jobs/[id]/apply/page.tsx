@@ -4,7 +4,8 @@ import type { FilledAnswer, FormQuestion } from "@/apply/types";
 import { prisma } from "@/lib/db";
 import { getAutomation } from "@/lib/settings";
 import { applyNowAction, markAppliedAction } from "../../../actions";
-import { CopyButton, ReviewForm } from "./kit";
+import { CopyButton } from "../../../copy-button";
+import { ReviewForm } from "./kit";
 
 export const dynamic = "force-dynamic";
 

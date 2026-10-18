@@ -8,7 +8,6 @@ import { ConfigError } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { startWorker, WORKER_COMMANDS, type WorkerCommand } from "@/lib/github";
 import { saveSetting, setAutomation, type SettingName } from "@/lib/settings";
-import { deleteDraft, gmailConfigured } from "@/outreach/gmail";
 
 export interface ActionResult {
   ok: boolean;
@@ -59,17 +58,52 @@ export async function setAutomationAction(form: FormData): Promise<void> {
   revalidatePath("/");
 }
 
-/** "Discard": deletes the Gmail draft (now, or on the worker's next run). */
+/** "Discard": this draft won't be sent. */
 export async function discardOutreachAction(form: FormData): Promise<void> {
   await requireUser();
   const id = Number(form.get("outreachId"));
   if (!Number.isInteger(id)) return;
-  const row = await prisma.outreach.findUnique({ where: { id } });
-  if (row?.status !== "drafted") return;
-  const deleted = Boolean(row.gmailDraftId && gmailConfigured());
-  if (deleted) await deleteDraft(row.gmailDraftId!);
-  await prisma.outreach.update({ where: { id }, data: { status: "skipped", ...(deleted ? { gmailDraftId: null } : {}) } });
+  await prisma.outreach.updateMany({ where: { id, status: "drafted" }, data: { status: "skipped" } });
   revalidatePath("/outreach");
+}
+
+const OUTCOMES = ["sent", "unsent", "replied", "opted_out", "bounced"] as const;
+type Outcome = (typeof OUTCOMES)[number];
+
+/**
+ * What happened to an email you sent yourself. "sent" starts the follow-up
+ * clock; an answer (reply, "no", bounce) closes the whole conversation with that
+ * person, and "no" / bounce put the address on the do-not-contact list.
+ */
+export async function markOutreachAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("outreachId"));
+  const outcome = String(form.get("outcome")) as Outcome;
+  if (!Number.isInteger(id) || !OUTCOMES.includes(outcome)) return;
+  const row = await prisma.outreach.findUnique({ where: { id } });
+  if (!row) return;
+
+  if (outcome === "sent") {
+    await prisma.outreach.updateMany({ where: { id, status: "drafted" }, data: { status: "sent", sentAt: new Date() } });
+  } else if (outcome === "unsent") {
+    // Tapped "Mark as sent" by mistake (only before a follow-up exists).
+    await prisma.outreach.updateMany({ where: { id, status: "sent", followups: 0 }, data: { status: "drafted", sentAt: null, followupDue: null } });
+  } else {
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.outreach.updateMany({
+        where: { personId: row.personId, status: "sent" },
+        data: { status: outcome, followupDue: null, ...(outcome === "bounced" ? {} : { repliedAt: now }) },
+      }),
+      prisma.outreach.updateMany({ where: { personId: row.personId, status: "drafted", kind: "followup" }, data: { status: "skipped", reviewNote: "they already answered" } }),
+      ...(outcome === "replied"
+        ? []
+        : [prisma.suppression.upsert({ where: { email: row.toEmail }, create: { email: row.toEmail, reason: outcome }, update: { reason: outcome } })]),
+      ...(outcome === "bounced" ? [prisma.emailAddr.updateMany({ where: { address: row.toEmail }, data: { verification: "bounced" } })] : []),
+    ]);
+  }
+  revalidatePath("/outreach");
+  revalidatePath("/");
 }
 
 /** "Not interested": ranking never shortlists this job again. */

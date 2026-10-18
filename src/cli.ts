@@ -20,7 +20,6 @@ import { renderAndUpload } from "@/resume/render";
 import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
 import { runTailor } from "@/resume/run";
 import { runApply } from "@/apply/run";
-import { gmailAuth } from "@/outreach/auth";
 import { runOutreach } from "@/outreach/run";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
@@ -81,18 +80,10 @@ program
 
 program
   .command("outreach")
-  .description("hiring-manager emails: sync Gmail, write follow-ups, find contacts, draft new emails (you send them from Gmail)")
-  .option("--sync-only", "only sync Gmail (what you sent, replies, bounces)")
+  .description("hiring-manager emails: write follow-ups, find contacts, draft new emails (you send them yourself)")
   .option("--limit <n>", "at most this many new first emails")
-  .action(async (opts: { syncOnly?: boolean; limit?: string }) => {
-    await runOutreach({ syncOnly: opts.syncOnly, limit: opts.limit ? Number(opts.limit) : undefined });
-  });
-
-program
-  .command("gmail:auth")
-  .description("connect Gmail once (opens Google sign-in) and save GMAIL_REFRESH_TOKEN to .env")
-  .action(async () => {
-    await gmailAuth();
+  .action(async (opts: { limit?: string }) => {
+    await runOutreach({ limit: opts.limit ? Number(opts.limit) : undefined });
   });
 
 program
@@ -132,7 +123,7 @@ program
     const rankStats = await runRank();
     await runTailor();
     await runApply();
-    // Outreach failing (Gmail, Hunter) never blocks the digest.
+    // Outreach failing (Hunter, Claude) never blocks the digest.
     const outreachStats = await runOutreach().catch((err: Error) => {
       console.warn(`outreach failed: ${err.message}`);
       return undefined;

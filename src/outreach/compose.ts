@@ -187,18 +187,16 @@ export function frameEmail(body: string, opts: { firstName: string | null; compa
   return `${greeting(opts.firstName, opts.company)}\n\n${body}\n\n${OPT_OUT}\n\n${signature(opts.profile)}`;
 }
 
-/** The one follow-up, a week later, in the same thread. A template: no Claude call needed. */
-export function followupEmail(opts: { firstName: string | null; company: string; profile: Profile }): string {
-  return `${greeting(opts.firstName, opts.company)}\n\nBumping my earlier note in case it got buried. If ${opts.company} is hiring engineers, I'd love to be considered, and I'm happy to share my resume or do a short take-home.\n\nIf it's not a fit, no reply needed; this is my last email.\n\n${signature(opts.profile)}`;
-}
+const QUOTE_DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-// ---------- reading replies ----------
-
-const OPT_OUT_REPLY = /\b(unsubscribe|remove me|not interested|no thanks|no, thanks|stop (emailing|contacting|sending)|do not (email|contact)|don'?t (email|contact)|please stop)\b|^\s*no\b[\s.,]*$/i;
-const BOUNCE_FROM = /mailer-daemon|postmaster|mail delivery (subsystem|system)/i;
-
-export function classifyReply(from: string, snippet: string): "bounced" | "opted_out" | "replied" {
-  if (BOUNCE_FROM.test(from)) return "bounced";
-  if (OPT_OUT_REPLY.test(snippet.split(/\bOn .{5,80} wrote:/)[0]!.trim())) return "opted_out";
-  return "replied";
+/** The one follow-up, a week later, quoting the first email. A template: no Claude call needed. */
+export function followupEmail(opts: { firstName: string | null; company: string; profile: Profile; original: { sentAt: Date; body: string } }): string {
+  const quoted = opts.original.body
+    .split("\n")
+    .map((l) => (l ? `> ${l}` : ">"))
+    .join("\n");
+  return (
+    `${greeting(opts.firstName, opts.company)}\n\nBumping my earlier note in case it got buried. If ${opts.company} is hiring engineers, I'd love to be considered, and I'm happy to share my resume or do a short take-home.\n\nIf it's not a fit, no reply needed; this is my last email.\n\n${signature(opts.profile)}` +
+    `\n\nOn ${QUOTE_DATE.format(opts.original.sentAt)}, I wrote:\n${quoted}`
+  );
 }

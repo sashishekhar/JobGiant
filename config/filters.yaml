@@ -92,7 +92,7 @@ caps:
   claude_calls_per_night: 60
   apify_usd_per_month: 4.5
 
-# Hiring-manager emails: written nightly as Gmail drafts; you send them yourself.
+# Hiring-manager emails: drafted nightly in the app; you send them yourself.
 outreach:
   drafts_per_night: 6 # new first emails written per night
   hunter_lookups_per_night: 2 # Hunter's free plan has ~50 credits a month

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Profile } from "@/lib/config";
-import { classifyReply, factsText, followupEmail, frameEmail, lintEmail, OPT_OUT, stripFrame } from "@/outreach/compose";
-import { buildRaw } from "@/outreach/gmail";
+import { factsText, followupEmail, frameEmail, lintEmail, OPT_OUT, stripFrame } from "@/outreach/compose";
 import { contactRank, pickContacts, trustedAddress } from "@/outreach/people";
 
 const profile = {
@@ -103,9 +102,12 @@ describe("email drafts", () => {
     assert.ok(frameEmail("Middle.", { firstName: null, company: "Hevo Data", profile }).startsWith("Hi Hevo Data team,"));
   });
 
-  it("writes a short follow-up", () => {
-    const f = followupEmail({ firstName: "Priya", company: "Acme", profile });
-    assert.ok(f.startsWith("Hi Priya,") && f.includes("Acme") && f.split(/\s+/).length < 80);
+  it("writes a short follow-up that quotes the first email", () => {
+    const original = { sentAt: new Date("2026-10-20T05:00:00Z"), body: "Hi Priya,\n\nFirst email.\n\nThanks" };
+    const f = followupEmail({ firstName: "Priya", company: "Acme", profile, original });
+    const [mine, quote] = f.split("\n\nOn 20 Oct 2026, I wrote:\n");
+    assert.ok(mine!.startsWith("Hi Priya,") && mine!.includes("Acme") && mine!.split(/\s+/).length < 80);
+    assert.equal(quote, "> Hi Priya,\n>\n> First email.\n>\n> Thanks");
   });
 
   it("tells Claude whether the candidate applied to the linked job", () => {
@@ -113,33 +115,5 @@ describe("email drafts", () => {
     assert.match(factsText(facts), /has applied/);
     assert.match(factsText({ ...facts, job: { ...facts.job, applied: false } }), /is applying/);
     assert.match(factsText({ ...facts, job: null }), /No specific job/);
-  });
-});
-
-describe("replies", () => {
-  it("spots bounces", () => assert.equal(classifyReply("Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "Address not found"), "bounced"));
-  for (const text of ["No thanks.", "Not interested at the moment", "no", "Please remove me from your list", "Unsubscribe"]) {
-    it(`"${text}" → opted out`, () => assert.equal(classifyReply("Asha <asha@acme.dev>", text), "opted_out"));
-  }
-  for (const text of ["Sure, can you send your resume?", "No worries, let's talk Thursday", "Thanks! On Mon, 20 Oct 2026 at 10:00 Test Candidate wrote: a one-word \"no\" is completely fine"]) {
-    it(`"${text.slice(0, 30)}" → replied`, () => assert.equal(classifyReply("Asha <asha@acme.dev>", text), "replied"));
-  }
-});
-
-describe("gmail message", () => {
-  const decode = (raw: string) => Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
-
-  it("builds a UTF-8 plain-text message", () => {
-    const msg = decode(buildRaw({ to: "asha@acme.dev", subject: "SDE-1 — Acme", body: "Hi Asha,\n\n₹ fine." }));
-    const [head, body] = msg.split("\r\n\r\n");
-    assert.match(head!, /^To: asha@acme\.dev\r\nSubject: =\?UTF-8\?B\?/);
-    assert.match(head!, /Content-Type: text\/plain; charset=UTF-8/);
-    assert.equal(Buffer.from(body!.replace(/\r\n/g, ""), "base64").toString("utf8"), "Hi Asha,\r\n\r\n₹ fine.");
-  });
-
-  it("threads follow-ups", () => {
-    const msg = decode(buildRaw({ to: "a@b.co", subject: "Re: Hello", body: "x", inReplyTo: "<abc@mail.gmail.com>" }));
-    assert.match(msg, /In-Reply-To: <abc@mail\.gmail\.com>\r\nReferences: <abc@mail\.gmail\.com>/);
-    assert.match(msg, /Subject: Re: Hello\r\n/);
   });
 });

@@ -6,7 +6,6 @@ import { prisma } from "@/lib/db";
 import { getMasterResume, getProfile } from "@/lib/settings";
 import { deleteFile, fileExists, putFile } from "@/lib/storage";
 import { askClaude, resolveClaudeBin } from "@/llm/claude";
-import { gmailConfigured, myAddress } from "@/outreach/gmail";
 import { hunterConfigured, hunterSearchesLeft } from "@/outreach/people";
 import { unverifiedSkillRefs } from "@/resume/master";
 import { rendercvBin } from "@/resume/render";
@@ -110,13 +109,6 @@ export async function runDoctor({ liveLlm }: { liveLlm: boolean }): Promise<bool
     if (bad.length) return ["warn", `skills used but not listed under skills: ${bad.join(", ")}`];
     if (drafts.length) return ["warn", `valid; draft projects (not rendered yet): ${drafts.join(", ")}`];
     return ["ok", "valid"];
-  });
-
-  await add("Gmail (outreach)", async () => {
-    if (!gmailConfigured()) {
-      return ["warn", process.env.GMAIL_CLIENT_ID ? "not connected yet: run `npm run jg -- gmail:auth`" : "not set up: emails stay in the app as drafts"];
-    }
-    return ["ok", `drafts go to ${await myAddress()}`];
   });
 
   await add("Hunter (contacts)", async () => {

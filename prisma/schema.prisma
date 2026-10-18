@@ -52,7 +52,7 @@ model Job {
   id             Int       @id @default(autoincrement())
   companyId      Int
   company        Company   @relation(fields: [companyId], references: [id])
-  source         String // greenhouse | lever | ashby | ... | apify_naukri | apify_linkedin | gmail_alert
+  source         String // greenhouse | lever | ashby | ... | apify_naukri | apify_linkedin
   sourceJobId    String
   title          String
   url            String
@@ -182,10 +182,7 @@ model Outreach {
   body          String
   needsReview   Boolean   @default(false) // e.g. guessed address, or the draft failed a check
   reviewNote    String?
-  gmailDraftId  String?
-  gmailMessageId String?
-  gmailThreadId String?
-  status        String    @default("drafted") // drafted | sent | replied | bounced | opted_out | skipped
+  status        String    @default("drafted") // drafted | sent | replied | bounced | opted_out | skipped (you mark these in the app)
   sentAt        DateTime?
   followupDue   DateTime?
   followups     Int       @default(0)

@@ -3,7 +3,7 @@
 Personal job-hunting automation that runs in the cloud. Every night it:
 
 1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), remote job boards, Indeed / Naukri (open-source JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify actors, within a monthly budget — LinkedIn and Glassdoor block GitHub's servers for JobSpy).
-2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; ₹20 LPA+ base (or a stipend floor for internships); fresher-friendly full-time roles and engineering internships; no service companies.
+2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; a base-pay floor that's lower for remote roles than for hybrid/onsite ones (₹12 / ₹15 LPA by default), or a stipend floor for internships; hybrid/onsite only at companies known to pay well; fresher-friendly full-time roles and engineering internships; no service companies. Salary ranges count at their middle; well-known companies get a pay tier from `config/companies.yaml`.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
 5. **Drafts outreach** to hiring managers and founders at matching startups: short, personal emails waiting in the app for you to read, edit and send from your own mail.
@@ -58,6 +58,7 @@ npm run jg -- settings:pull     # database → local YAML (--force to overwrite)
 npm run jg -- radar             # find funded / hiring startups and their job boards
 npm run jg -- fetch             # pull all sources, pre-filter, store
 npm run jg -- rank              # score jobs, Claude-review the best new ones, update the shortlist
+npm run jg -- rank --dry-run    # what would change on the shortlist, without Claude or saving anything
 npm run jg -- tailor [--job id]  # tailored resumes for shortlisted jobs (or one job)
 npm run jg -- apply [--job id] [--dry-run]  # apply kits / auto-apply for tailored jobs
 npm run jg -- outreach [--limit n]  # follow-ups, find contacts, draft new emails
@@ -109,7 +110,7 @@ src/
   sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   radar/            startup discovery (news, YC, HN), website + job-board detection, scoring
-  rank/             location tiers, salary normalization (FX, CTC, stipends), signals, skills, Claude review, scoring
+  rank/             location tiers, salary normalization (FX, CTC, stipends), company pay tiers, signals, skills, Claude review, scoring
   apply/            ATS form readers, answer engine, Claude drafts, Chromium filler, apply orchestration
   outreach/         Hunter contacts, company triage, email drafting + lint, follow-ups
   notify/           Telegram digest

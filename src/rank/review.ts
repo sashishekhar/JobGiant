@@ -49,7 +49,16 @@ specific degrees, core technologies). For "india_eligible": "yes" if someone liv
 posting doesn't say. Salary estimates: annual BASE in INR lakhs for full-time roles (null for internships),
 monthly stipend in INR for internships (null otherwise); give your honest confidence. "why_you": at most two
 sentences, concrete, tied to the candidate's actual projects. Keep red_flags short (e.g. "US citizens only",
-"5+ years required", "unpaid").`;
+"5+ years required", "unpaid"). If the pay in the posting looks wrong (a typo, contradicted by the description, or
+far above what the role really pays), add the red flag "implausible pay".`;
+
+const PAY_DOUBT = /\b(implausib\w*|nonsensical|unrealistic|unreliable|contradict\w*|typo|suspicious|inconsistent|too good to be true)\b/i;
+const PAY_WORD = /\b(pay|salary|stipend|compensation|ctc|lpa)\b|₹|\$/i;
+
+/** The review's red flag saying the listed pay can't be trusted, if any (e.g. "Salary range implausible"). */
+export function payDoubt(r: Pick<Review, "red_flags">): string | undefined {
+  return r.red_flags.find((f) => PAY_DOUBT.test(f) && PAY_WORD.test(f));
+}
 
 export function candidateSummary(profile: Profile, master: MasterResume): string {
   const projects = master.projects

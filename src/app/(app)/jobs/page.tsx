@@ -9,6 +9,7 @@ const SKIP_REASON: Record<string, string> = {
   location: "not open to India",
   location_unclear: "location unclear",
   office_role_company: "office role, not a T1/T2 company",
+  office_role_pay: "office role, pay only meets the remote floor",
   salary_below_floor: "pay below floor",
   experience: "asks for too much experience",
   needs_enrollment: "needs current enrollment",

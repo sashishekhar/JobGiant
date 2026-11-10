@@ -1,9 +1,11 @@
 # Seed companies + pay tiers + blocklist. Safe to commit.
 #
 # pay_tier:
-#   T1 = known to pay ≥ ₹20 LPA BASE to new grads in India
-#   T2 = well-funded product startup known to pay 20L+ to early engineers
-#   T3 = unknown
+#   T1 = known to pay ≥ ₹20 LPA BASE to new grads in India (and ≥ ₹50k/month to interns)
+#   T2 = known to pay early engineers at least the office floor in filters.yaml (₹15 LPA base)
+#   T3 = unknown, or known to pay less
+# T1/T2 companies count as "pays enough" when a posting lists no salary, and their
+# hybrid/onsite roles are allowed.
 # Set `verified: true` only after you've checked the band yourself
 # (levels.fyi / AmbitionBox / Glassdoor). Tiers below are starting estimates, all unverified.
 # Add companies with `npm run jg -- companies:probe "Name, Other Name"`.
@@ -67,6 +69,104 @@ companies:
   - { name: "Clerk", ats: { type: ashby, token: clerk }, pay_tier: T2, notes: "used in my projects" }
   - { name: "Inngest", ats: { type: ashby, token: inngest }, pay_tier: T2, notes: "used in my projects" }
   - { name: "Resend", ats: { type: ashby, token: resend }, pay_tier: T2, notes: "used in my projects" }
+
+# Well-known companies whose jobs arrive through LinkedIn / Indeed / Naukri instead of the
+# seed list. Matched on the exact company name, ignoring case, Inc/Ltd/Pvt/LLP, "India",
+# ".com" and anything in brackets, so "Microsoft India (R&D) Pvt Ltd" and "Amazon.com"
+# match. List other spellings a site uses. Seed companies above keep their own tier.
+# Same tier meaning as above; starting estimates from levels.fyi / AmbitionBox, unverified.
+# Moving a name to T3 takes its tier away.
+pay_tiers:
+  T1:
+    - Google
+    - Alphabet
+    - Google DeepMind
+    - Microsoft
+    - Amazon
+    - Amazon Web Services
+    - AWS
+    - Amazon Development Centre
+    - Meta
+    - Meta Platforms
+    - Facebook
+    - Apple
+    - Netflix
+    - Uber
+    - Atlassian
+    - Salesforce
+    - Adobe
+    - LinkedIn
+    - Intuit
+    - Rippling
+    - Snowflake
+    - Confluent
+    - Palo Alto Networks
+    - Nutanix
+    - NVIDIA
+    - Airbnb
+    - Flipkart
+    - PhonePe
+    - D. E. Shaw
+    - The D. E. Shaw Group
+    - DE Shaw
+    - Jane Street
+    - Optiver
+    - IMC Trading
+    - Citadel
+    - Citadel Securities
+    - Quadeye
+    - Squarepoint Capital
+    - AlphaGrep
+    - AlphaGrep Securities
+    - Hudson River Trading
+    - Jump Trading
+  T2:
+    - Oracle
+    - Cisco
+    - Cisco Systems
+    - PayPal
+    - Goldman Sachs
+    - Morgan Stanley
+    - Walmart
+    - Walmart Global Tech
+    - ServiceNow
+    - Workday
+    - Visa
+    - Expedia
+    - Expedia Group
+    - Booking.com
+    - Booking Holdings
+    - Autodesk
+    - Broadcom
+    - VMware
+    - Qualcomm
+    - Samsung R&D Institute
+    - Samsung Research
+    - Arcesium
+    - ThoughtSpot
+    - Sprinklr
+    - Myntra
+    - Swiggy
+    - Zomato
+    - Eternal
+    - Blinkit
+    - Zepto
+    - Razorpay
+    - Dream11
+    - Dream Sports
+    - ShareChat
+    - Postman
+    - BrowserStack
+    - Juspay
+    - Juspay Technologies
+    - Media.net
+    - HackerRank
+    - Harness
+    - UiPath
+    - Tekion
+    - Innovaccer
+    - Udaan
+  T3: []
 
 blocklist:
   # Service-based companies are never considered. Matched case-insensitively against company names.

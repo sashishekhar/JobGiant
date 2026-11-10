@@ -48,10 +48,12 @@ export const ProfileSchema = z.object({
 
 const FiltersSchema = z.object({
   salary: z.object({
-    min_base_inr_lpa: z.number().positive(),
-    contractor_min_inr_lpa: z.number().positive(),
+    min_base_inr_lpa: z.number().positive(), // hybrid / onsite
+    min_base_remote_inr_lpa: z.number().positive(),
+    contractor_markup: z.number().min(1),
     ctc_to_base_ratio: z.number().gt(0).lte(1),
     intern_min_stipend_inr_month: z.number().positive(),
+    max_range_spread: z.number().gt(1),
   }),
   roles: z.object({
     my_yoe: z.number().min(0),
@@ -70,6 +72,7 @@ const FiltersSchema = z.object({
   freshness_days: z.number().int().positive(),
   fit: z.object({
     min_fit_for_auto_apply: z.number().min(1).max(10),
+    min_fit_t1: z.number().min(1).max(10),
     weights: z.record(z.string(), z.number()),
   }),
   ranking: z.object({
@@ -118,8 +121,12 @@ const CompanySeedSchema = z.object({
   notes: z.string().optional(),
 });
 
+const NameList = z.array(z.string()).default([]);
+
 const CompaniesSchema = z.object({
   companies: z.array(CompanySeedSchema).default([]),
+  // Tiers for well-known companies that reach us through job sites rather than the seed list
+  pay_tiers: z.object({ T1: NameList, T2: NameList, T3: NameList }).default({ T1: [], T2: [], T3: [] }),
   blocklist: z.object({
     service_companies: z.array(z.string()),
     agency_phrases: z.array(z.string()),

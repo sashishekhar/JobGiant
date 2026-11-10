@@ -1,5 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { loadFilters, type Filters } from "@/lib/config";
+import { loadCompanies, loadFilters, type Filters } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { getMasterResume, getProfile } from "@/lib/settings";
@@ -7,15 +7,18 @@ import { verifiedSkills } from "@/resume/master";
 import { mapLimit } from "@/sources/http";
 import { loadInrRates, type InrRates } from "./fx";
 import { classifyLocation, type Tier } from "./location";
-import { candidateSummary, REVIEW_PROMPT_VERSION, reviewJobs, ReviewSchema, type Review, type ReviewJob } from "./review";
-import { inferMissing, judgeSalary, parseSalaryText, type Money, type SalaryFloors, type SalaryVerdict } from "./salary";
+import { candidateSummary, payDoubt, REVIEW_PROMPT_VERSION, reviewJobs, ReviewSchema, type Review, type ReviewJob } from "./review";
+import { baseFloorLpa, inferMissing, judgeSalary, parseSalaryText, type Money, type SalaryFloors, type SalaryVerdict } from "./salary";
 import { fresherScore, needsEnrollment, wrongBatch, yearsRequired } from "./signals";
 import { canonicalSkills, skillsCoverage } from "./skills";
+import { syncPayTiers } from "./tiers";
 
 /**
  * Ranking, run after every fetch:
- *  1. rules for every open job: location tier, salary vs floor, experience,
- *     enrollment, the "office roles only at good companies" rule, a pre-score
+ *  0. well-known companies get their pay tier (companies.yaml → pay_tiers)
+ *  1. rules for every open job: location tier, salary vs floor (lower for
+ *     remote roles), experience, enrollment, the "office roles only at good
+ *     companies" rule, a pre-score
  *  2. Claude reviews the best pre-scored jobs it hasn't seen (batched)
  *  3. final score + status: shortlisted / new (e.g. unknown salary) / skipped
  * Jobs you've acted on (dismissed, applied, ...) are never touched.
@@ -23,12 +26,16 @@ import { canonicalSkills, skillsCoverage } from "./skills";
 
 const log = logger("rank");
 
-const RANKABLE_STATUSES = ["new", "shortlisted", "skipped"];
+// "tailored" is automatic too: a tailored job that no longer qualifies leaves the shortlist.
+const RANKABLE_STATUSES = ["new", "shortlisted", "tailored", "skipped"];
 
-type JobRow = Prisma.JobGetPayload<{ include: { company: { select: { name: true; payTier: true; blocked: true } } } }>;
+type JobRow = Prisma.JobGetPayload<{
+  include: { company: { select: { name: true; payTier: true; blocked: true } }; _count: { select: { resumes: true } } };
+}>;
 
 interface Assessment {
   tier: Tier | null;
+  money?: Money;
   salary: SalaryVerdict;
   yoeMin?: number;
   fresher: number;
@@ -78,9 +85,10 @@ function eligibilityOf(a: Omit<Assessment, "eligibility" | "prescore">, payTier:
   if (a.duplicate) return "duplicate";
   if (a.needsEnrollment) return "needs_enrollment";
   if (a.wrongBatch) return "graduation_year";
-  if (a.salary.status === "fail") return "salary_below_floor";
-  if (a.tier && !f.location.allowed_tiers.includes(a.tier)) return "location";
   const officeRole = a.tier === "B" || a.tier === "C";
+  // Pay that's enough for a remote role but not an office one: the review may still find it's remote.
+  if (a.salary.status === "fail") return officeRole && a.salary.passesIfRemote ? "office_role_pay" : "salary_below_floor";
+  if (a.tier && !f.location.allowed_tiers.includes(a.tier)) return "location";
   const goodCompany = (payTier && f.location.office_roles_require_tier.includes(payTier as never)) || a.salary.status === "confirmed_pass";
   if (officeRole && !goodCompany) return "office_role_company";
   if (a.tier === null) return "location_unclear";
@@ -99,10 +107,13 @@ interface Ctx {
 function assess(job: JobRow, ctx: Ctx, duplicate: boolean): Assessment {
   const { f, floors, rates, mySkills, gradYear, now } = ctx;
   const tier = classifyLocation(job);
-  const salary = judgeSalary(moneyOf(job), { engagement: job.engagement, payTier: job.company.payTier, floors, rates });
+  const money = moneyOf(job);
+  // Unclear location gets the remote floor for now so the review gets to look; it re-judges the pay.
+  const salary = judgeSalary(money, { engagement: job.engagement, payTier: job.company.payTier, floors, rates, remote: tier === "A" || tier === null });
   const yoeMin = job.yoeMin ?? yearsRequired(job.jdText);
   const base = {
     tier,
+    money,
     salary,
     yoeMin,
     fresher: fresherScore(job.title, job.jdText, yoeMin, f.roles.stretch_required_yoe),
@@ -125,8 +136,9 @@ function assess(job: JobRow, ctx: Ctx, duplicate: boolean): Assessment {
 }
 
 /** Fold the review's answers into the rule-based assessment. */
-function applyReview(a: Assessment, r: Review, job: JobRow, f: Filters, floors: SalaryFloors): Assessment {
-  const next = { ...a, salary: { ...a.salary } };
+function applyReview(a: Assessment, r: Review, job: JobRow, ctx: Ctx): Assessment {
+  const { f, floors, rates } = ctx;
+  const next = { ...a };
   // The review reads the whole description, so its "not open to India" beats header-based rules.
   if (r.india_eligible === "no") next.tier = "X";
   else if (next.tier === null && r.india_eligible === "yes") next.tier = r.workplace === "hybrid" ? "B" : r.workplace === "onsite" ? "C" : "A";
@@ -135,13 +147,20 @@ function applyReview(a: Assessment, r: Review, job: JobRow, f: Filters, floors: 
   if (r.years_required !== null && next.yoeMin === undefined) next.yoeMin = r.years_required;
   if (job.engagement === "internship" && r.requires_current_enrollment) next.needsEnrollment = true;
 
+  // Judge the pay again now that we know where the job is: remote roles have the lower floor,
+  // and a location still unclear after the review gets the office one.
+  const remote = next.tier === "A";
+  next.salary = judgeSalary(a.money, { engagement: job.engagement, payTier: job.company.payTier, floors, rates, remote });
+  const doubt = payDoubt(r);
+  if (doubt && next.salary.status === "confirmed_pass") next.salary = { status: "unknown", evidence: `listed pay looks wrong (review: "${doubt}")` };
+
   if (next.salary.status === "unknown") {
     const internship = job.engagement === "internship";
     const estimate = internship ? r.stipend_inr_month_estimate : r.base_salary_inr_lpa_estimate;
     if (estimate !== null) {
-      const floor = internship ? floors.internMinStipendInrMonth : floors.minBaseInrLpa;
+      const floor = internship ? floors.internMinStipendInrMonth : baseFloorLpa(floors, { remote, engagement: job.engagement });
       const label = internship ? `₹${Math.round(estimate).toLocaleString("en-IN")}/month` : `₹${estimate} LPA base`;
-      next.salary.evidence = `no salary listed; Claude estimates ${label} (${r.estimate_confidence} confidence)`;
+      next.salary.evidence = `${next.salary.evidence}; Claude estimates ${label} (${r.estimate_confidence} confidence)`;
       // Hard floor: only a high-confidence estimate can pass or fail a job. A lower-confidence
       // estimate far below the floor still demotes it out of the "worth a look" list.
       if (r.estimate_confidence === "high") next.salary.status = estimate >= floor ? "likely_pass" : "fail";
@@ -184,24 +203,46 @@ export interface RankStats {
   stoppedByQuota: boolean;
 }
 
-export async function runRank(): Promise<RankStats> {
+export interface RankMove {
+  id: number;
+  company: string;
+  title: string;
+  from: string;
+  to: string;
+  eligibility: string;
+  salary: string;
+  fit: number | null;
+}
+
+/**
+ * `dryRun`: no Claude reviews (stored ones are used) and nothing is written;
+ * returns the status changes a real run would make.
+ */
+export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStats & { moves: RankMove[] }> {
+  const { dryRun = false } = opts;
   const started = Date.now();
   const now = new Date();
   const f = loadFilters();
   const [profile, master, rates] = await Promise.all([getProfile(), getMasterResume(), loadInrRates()]);
   const floors: SalaryFloors = {
-    minBaseInrLpa: f.salary.min_base_inr_lpa,
-    contractorMinInrLpa: f.salary.contractor_min_inr_lpa,
+    officeBaseLpa: f.salary.min_base_inr_lpa,
+    remoteBaseLpa: f.salary.min_base_remote_inr_lpa,
+    contractorMarkup: f.salary.contractor_markup,
     ctcToBaseRatio: f.salary.ctc_to_base_ratio,
     internMinStipendInrMonth: f.salary.intern_min_stipend_inr_month,
+    maxRangeSpread: f.salary.max_range_spread,
   };
   const gradYear = Number(profile.answers.graduation_year ?? profile.education.graduation?.slice(0, 4) ?? now.getFullYear());
   const ctx: Ctx = { f, floors, rates, mySkills: canonicalSkills(verifiedSkills(master)), gradYear, now };
 
+  const tierChanges = await syncPayTiers(loadCompanies().pay_tiers, { dryRun });
+  if (tierChanges.size) log.info(`pay tiers set on ${tierChanges.size} companies from companies.yaml`);
+
   const jobs = await prisma.job.findMany({
     where: { closedAt: null, status: { in: RANKABLE_STATUSES } },
-    include: { company: { select: { name: true, payTier: true, blocked: true } } },
+    include: { company: { select: { name: true, payTier: true, blocked: true } }, _count: { select: { resumes: true } } },
   });
+  for (const j of jobs) j.company.payTier = tierChanges.get(j.companyId) ?? j.company.payTier; // dry run: nothing was written
   const duplicates = findDuplicates(jobs);
   const assessed = new Map(jobs.map((j) => [j.id, assess(j, ctx, duplicates.has(j.id))]));
 
@@ -215,7 +256,7 @@ export async function runRank(): Promise<RankStats> {
 
   const candidates = jobs
     .filter((j) => !stored.has(j.id))
-    .filter((j) => ["ok", "location_unclear", "office_role_company"].includes(assessed.get(j.id)!.eligibility))
+    .filter((j) => ["ok", "location_unclear", "office_role_company", "office_role_pay"].includes(assessed.get(j.id)!.eligibility))
     // Only a passing salary can be shortlisted, so review those first, best pre-score first.
     .sort((x, y) => {
       const ax = assessed.get(x.id)!;
@@ -226,7 +267,8 @@ export async function runRank(): Promise<RankStats> {
     .slice(0, f.ranking.reviews_per_night);
 
   let stoppedByQuota = false;
-  if (candidates.length) {
+  if (dryRun) log.info(`dry run: would review ${candidates.length} jobs`);
+  else if (candidates.length) {
     const reviewInput: ReviewJob[] = candidates.map((j) => ({
       id: String(j.id),
       title: j.title,
@@ -246,21 +288,31 @@ export async function runRank(): Promise<RankStats> {
   }
 
   const stats: RankStats = { ranked: jobs.length, reviewed: 0, shortlisted: 0, unknownSalary: 0, byEligibility: {}, stoppedByQuota };
+  const moves: RankMove[] = [];
   await mapLimit(jobs, 8, async (job) => {
     let a = assessed.get(job.id)!;
     const review = stored.get(job.id);
     if (review) {
-      a = applyReview(a, review, job, f, floors);
+      a = applyReview(a, review, job, ctx);
       stats.reviewed++;
     }
     const salaryOk = a.salary.status === "confirmed_pass" || a.salary.status === "likely_pass";
-    const fitOk = review ? review.fit >= f.fit.min_fit_for_auto_apply && review.verdict !== "skip" : false;
-    const status = a.eligibility !== "ok" && a.eligibility !== "location_unclear" ? "skipped" : salaryOk && fitOk ? "shortlisted" : "new";
+    // A stretch is still worth a shot at a T1 company.
+    const minFit = job.company.payTier === "T1" ? Math.min(f.fit.min_fit_t1, f.fit.min_fit_for_auto_apply) : f.fit.min_fit_for_auto_apply;
+    const fitOk = review ? review.fit >= minFit && review.verdict !== "skip" : false;
+    const shortlisted = salaryOk && fitOk;
+    // A job that already has a tailored resume stays (or goes back to) "tailored", ready to apply.
+    const status =
+      a.eligibility !== "ok" && a.eligibility !== "location_unclear" ? "skipped" : !shortlisted ? "new" : job._count.resumes ? "tailored" : "shortlisted";
     const score = review ? 0.5 * a.prescore + 5 * review.fit : 0.5 * a.prescore;
 
     stats.byEligibility[a.eligibility] = (stats.byEligibility[a.eligibility] ?? 0) + 1;
-    if (status === "shortlisted") stats.shortlisted++;
+    if (shortlisted) stats.shortlisted++;
     if (a.eligibility === "ok" && a.salary.status === "unknown") stats.unknownSalary++;
+    if (status !== job.status) {
+      moves.push({ id: job.id, company: job.company.name, title: job.title, from: job.status, to: status, eligibility: a.eligibility, salary: a.salary.evidence, fit: review?.fit ?? null });
+    }
+    if (dryRun) return;
 
     await prisma.job.update({
       where: { id: job.id },
@@ -283,8 +335,8 @@ export async function runRank(): Promise<RankStats> {
   });
 
   log.info(
-    `ranked ${stats.ranked}: shortlisted ${stats.shortlisted}, unknown salary ${stats.unknownSalary}; ` +
-      `eligibility ${JSON.stringify(stats.byEligibility)} (${((Date.now() - started) / 1000).toFixed(0)}s)`,
+    `${dryRun ? "dry run: " : ""}ranked ${stats.ranked}: shortlisted ${stats.shortlisted}, unknown salary ${stats.unknownSalary}, ` +
+      `${moves.length} status changes; eligibility ${JSON.stringify(stats.byEligibility)} (${((Date.now() - started) / 1000).toFixed(0)}s)`,
   );
-  return stats;
+  return { ...stats, moves };
 }

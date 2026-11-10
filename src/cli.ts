@@ -52,8 +52,15 @@ program
 program
   .command("rank")
   .description("score every open job, have Claude review the best new ones, update the shortlist")
-  .action(async () => {
-    await runRank();
+  .option("--dry-run", "show what would change (no Claude reviews, nothing saved)")
+  .action(async (opts: { dryRun?: boolean }) => {
+    const res = await runRank({ dryRun: opts.dryRun });
+    if (!opts.dryRun) return;
+    const order = ["shortlisted", "tailored", "new", "skipped"];
+    const moves = res.moves.sort((a, b) => order.indexOf(a.to) - order.indexOf(b.to) || a.company.localeCompare(b.company));
+    for (const m of moves) {
+      console.log(`${m.from} → ${m.to}  #${m.id} ${m.company} · ${m.title.slice(0, 60)}  [${m.eligibility}; fit ${m.fit ?? "-"}; ${m.salary}]`);
+    }
   });
 
 program

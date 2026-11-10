@@ -1,10 +1,13 @@
 # What counts as a "good job". Safe to commit (no personal data).
 
+# Pay floors are hard: unknown salary never auto-applies.
 salary:
-  min_base_inr_lpa: 20 # HARD floor — unknown salary never auto-applies
-  contractor_min_inr_lpa: 24 # contract roles have no PF/benefits and you handle tax
+  min_base_inr_lpa: 15 # BASE floor for hybrid / onsite roles (and onsite abroad)
+  min_base_remote_inr_lpa: 12 # remote roles can pay a little less
+  contractor_markup: 1.2 # contract roles need 20% more: no PF/benefits and you handle tax
   ctc_to_base_ratio: 0.8 # Indian "CTC" usually includes variable pay/ESOPs
-  intern_min_stipend_inr_month: 50000 # internships: monthly stipend floor (₹20 LPA base can't apply)
+  intern_min_stipend_inr_month: 50000 # internships: monthly stipend floor (the LPA floors don't apply)
+  max_range_spread: 3 # a range whose top is over 3x its bottom (₹11k–1.05L) counts as "not listed"; others count at their middle
 
 roles:
   my_yoe: 0
@@ -59,7 +62,7 @@ roles:
 location:
   allowed_tiers: [A, B, C, D] # A remote-from-India, B India hybrid, C India onsite, D abroad with sponsorship
   preferred: remote # remote roles rank first
-  # Hybrid/onsite roles only count at good companies: these pay tiers, or a confirmed salary pass
+  # Hybrid/onsite roles only count at good companies: these pay tiers, or a listed salary above the office floor
   office_roles_require_tier: [T1, T2]
   india_cities: any
 
@@ -67,6 +70,7 @@ freshness_days: 14
 
 fit:
   min_fit_for_auto_apply: 7 # Claude fit score (1-10) needed to be shortlisted
+  min_fit_t1: 6 # ...or this at a T1 company (a stretch there is still worth a shot)
   # Rule-based pre-score (0-100) that decides which jobs Claude reviews first
   weights:
     skills: 0.30 # share of the job's technologies you have

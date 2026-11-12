@@ -98,6 +98,12 @@ const FiltersSchema = z.object({
     min_radar_score: z.number().min(0),
     followup_after_days: z.number().int().positive(),
     recontact_after_days: z.number().int().positive(),
+    referrals: z.object({
+      enabled: z.boolean(),
+      pay_tiers: z.array(z.enum(["T1", "T2", "T3"])),
+      min_team_size: z.number().int().positive(),
+      hold_days: z.number().int().min(0),
+    }),
   }),
   schedule: z.object({
     nightly_time: z.string().regex(/^\d{2}:\d{2}$/),

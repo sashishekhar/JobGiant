@@ -101,6 +101,30 @@ typed API layer and background jobs for the slow parts.
 Are you hiring an SDE-1 for that team? I'd be glad to share my resume or do a short take-home.
 """`;
 
+export const REFERRAL_VERSION = "referral-v1";
+
+const REFERRAL_SYSTEM = `You write a short cold email from a job seeker to an engineer at a company, asking whether
+they would refer the candidate for one specific opening, answering only through the structured output. Write ONLY
+the middle of the email: no greeting line, no sign-off, no signature, no link to the job (those are added separately).
+
+Structure, as 2-3 short paragraphs, 50-100 words in total:
+1. The role: name the exact job title at the company and say the candidate is about to apply to it. If the
+   recipient's role is given and relates to the job (same area: backend, platform, data...), mention that link in a
+   few words; otherwise don't pretend to know their work.
+2. Fit: one or two things the candidate actually built, with the stack, tied to what the job asks for.
+3. The ask: whether they would be comfortable referring the candidate for this role. Make it easy: offer to send the
+   resume and a two-line summary they can paste into the referral form. Acknowledge they don't know the candidate,
+   without grovelling.
+
+Hard rules:
+- Use only facts from the input. Never invent metrics, numbers, users, employers, dates or achievements.
+- The candidate is a 2026 graduate with no full-time experience: never claim or imply experience they don't have,
+  but don't volunteer the lack of it either, and leave the degree out.
+- Plain, direct, friendly English, peer to peer. No flattery, no clichés ("hope this finds you well", "I am writing
+  to", "passionate", "leverage", "esteemed", "kindly", "revert"), no emojis, no exclamation marks, no bullet points,
+  no placeholders.
+- Subject: 3-7 words naming the role, e.g. "Referral for the Backend Engineer role". No "Re:".`;
+
 export const DraftSchema = z.object({ subject: z.string(), body: z.string() });
 export type DraftOut = z.infer<typeof DraftSchema>;
 
@@ -121,8 +145,9 @@ const CLICHES =
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** What's wrong with a draft (empty = fine). `source` is everything Claude was given. */
-export function lintEmail(d: DraftOut, source: string, company: string): string[] {
+export function lintEmail(d: DraftOut, source: string, company: string, purpose: "hiring" | "referral" = "hiring"): string[] {
   const problems: string[] = [];
+  if (purpose === "referral" && !/\brefer/i.test(d.body)) problems.push("never actually asks for a referral");
   const n = words(d.body);
   if (n < 45 || n > 130) problems.push(`body is ${n} words (keep it 60-110)`);
   if (d.subject.length > 70 || words(d.subject) > 9) problems.push("subject is too long");
@@ -148,22 +173,27 @@ export function stripFrame(body: string): string {
   return lines.join("\n").trim();
 }
 
-export async function draftEmail(candidate: string, facts: EmailFacts): Promise<{ draft: DraftOut; problems: string[] }> {
+export async function draftEmail(
+  candidate: string,
+  facts: EmailFacts,
+  purpose: "hiring" | "referral" = "hiring",
+): Promise<{ draft: DraftOut; problems: string[] }> {
+  const referral = purpose === "referral";
   const input = `# Candidate\n${candidate}\n\n# Company facts\n${factsText(facts)}`;
   let draft: DraftOut | undefined;
   let problems: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     const out = await askClaude({
-      task: "outreach.draft",
-      promptVersion: DRAFT_VERSION,
-      system: DRAFT_SYSTEM,
+      task: referral ? "outreach.referral" : "outreach.draft",
+      promptVersion: referral ? REFERRAL_VERSION : DRAFT_VERSION,
+      system: referral ? REFERRAL_SYSTEM : DRAFT_SYSTEM,
       input: attempt === 0 ? input : `${input}\n\n# Your previous draft had these problems; fix them\n${problems.map((p) => `- ${p}`).join("\n")}\n\nPrevious draft:\n${draft!.body}`,
       schema: DraftSchema,
       model: "sonnet",
       effort: "medium",
     });
     draft = { subject: out.subject.trim(), body: stripFrame(out.body) };
-    problems = lintEmail(draft, input, facts.company);
+    problems = lintEmail(draft, input, facts.company, purpose);
     if (!problems.length) break;
   }
   return { draft: draft!, problems };
@@ -183,20 +213,32 @@ export function signature(profile: Profile): string {
 
 export const OPT_OUT = "If now isn't the right time, a one-word \"no\" is completely fine and I won't follow up.";
 
-export function frameEmail(body: string, opts: { firstName: string | null; company: string; profile: Profile }): string {
-  return `${greeting(opts.firstName, opts.company)}\n\n${body}\n\n${OPT_OUT}\n\n${signature(opts.profile)}`;
+/** Greeting + body (+ the job link, for a referral ask) + opt-out line + signature. */
+export function frameEmail(body: string, opts: { firstName: string | null; company: string; profile: Profile; job?: { title: string; url: string } | null }): string {
+  const role = opts.job ? `\n\nThe role: ${opts.job.title}, ${opts.job.url}` : "";
+  return `${greeting(opts.firstName, opts.company)}\n\n${body}${role}\n\n${OPT_OUT}\n\n${signature(opts.profile)}`;
 }
 
 const QUOTE_DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 /** The one follow-up, a week later, quoting the first email. A template: no Claude call needed. */
-export function followupEmail(opts: { firstName: string | null; company: string; profile: Profile; original: { sentAt: Date; body: string } }): string {
+export function followupEmail(opts: {
+  firstName: string | null;
+  company: string;
+  profile: Profile;
+  original: { sentAt: Date; body: string };
+  referralFor?: string | null; // job title, when the first email asked for a referral
+}): string {
   const quoted = opts.original.body
     .split("\n")
     .map((l) => (l ? `> ${l}` : ">"))
     .join("\n");
   return (
-    `${greeting(opts.firstName, opts.company)}\n\nBumping my earlier note in case it got buried. If ${opts.company} is hiring engineers, I'd love to be considered, and I'm happy to share my resume or do a short take-home.\n\nIf it's not a fit, no reply needed; this is my last email.\n\n${signature(opts.profile)}` +
+    `${greeting(opts.firstName, opts.company)}\n\n${
+      opts.referralFor
+        ? `Bumping my earlier note about the ${opts.referralFor} role at ${opts.company}, in case it got buried. If you're comfortable referring me, I can send my resume and a two-line summary right away.`
+        : `Bumping my earlier note in case it got buried. If ${opts.company} is hiring engineers, I'd love to be considered, and I'm happy to share my resume or do a short take-home.`
+    }\n\nIf it's not a fit, no reply needed; this is my last email.\n\n${signature(opts.profile)}` +
     `\n\nOn ${QUOTE_DATE.format(opts.original.sentAt)}, I wrote:\n${quoted}`
   );
 }

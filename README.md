@@ -6,7 +6,7 @@ Personal job-hunting automation that runs in the cloud. Every night it:
 2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; a base-pay floor that's lower for remote roles than for hybrid/onsite ones (₹12 / ₹15 LPA by default), or a stipend floor for internships; hybrid/onsite only at companies known to pay well; fresher-friendly full-time roles and engineering internships; no service companies. Salary ranges count at their middle; well-known companies get a pay tier from `config/companies.yaml`.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue.
-5. **Drafts outreach** to hiring managers and founders at matching startups: short, personal emails waiting in the app for you to read, edit and send from your own mail.
+5. **Drafts outreach** to hiring managers and founders at matching startups, and **referral asks** to engineers at big companies (T1/T2 or 500+ people) about a specific shortlisted job: short, personal emails waiting in the app for you to read, edit and send from your own mail. Applying to those big-company jobs waits a few days (`outreach.referrals.hold_days`) so the referral can go in first; once someone refers you, application forms name them.
 
 Auto-apply has an on/off switch in the app (`npm run jg -- automation` on the CLI); finding jobs and contacts and drafting emails always run. Emails are never sent for you.
 
@@ -137,3 +137,4 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [ ] More ATSs (Workable, SmartRecruiters)
 - [x] Startup radar: funding news (Inc42, Entrackr, YourStory, StartupTalky, TechCrunch, Crunchbase News), YC companies hiring in India / fully remote, Hacker News "Who is hiring?" posts open to India; websites and job boards detected, fetchable boards join the nightly fetch
 - [x] Hiring-manager outreach: radar companies checked by Claude, contacts from published hiring emails + Hunter, drafts linted for invented numbers and clichés, drafts you send yourself from the app (mail app or Gmail compose), sent / reply / "no" / bounce tracking, one follow-up draft
+- [x] Referrals at big companies: engineers found through Hunter, referral-ask drafts with the job link, applications held a few days for the referral, "Referred by" on the shortlist and "They referred me" on the outreach page, referral questions answered on forms

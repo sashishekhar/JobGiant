@@ -67,7 +67,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       <div>
         <h1 className="text-lg font-semibold">Outreach</h1>
         <p className="text-xs text-slate-500">
-          Emails to hiring managers and founders, written nightly. Nothing is sent for you: open one in your mail app, read and edit it, send it
+          Emails to hiring managers and founders, and referral asks to engineers at big companies about one shortlisted job, written nightly. Nothing is sent for you: open one in your mail app, read and edit it, send it
           (weekday mornings get the most replies), then tap <span className="text-slate-300">Mark as sent</span>. A follow-up is drafted a week
           later unless you mark an answer.
         </p>
@@ -104,6 +104,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                     ) : (
                       o.person.company.name
                     )}
+                    {o.purpose === "referral" && <span className="ml-2 rounded bg-violet-950 px-1.5 py-0.5 text-[10px] font-normal text-violet-300">referral ask</span>}
                     {o.kind === "followup" && <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-normal text-slate-400">follow-up</span>}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
@@ -164,7 +165,8 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                 )}
                 {o.status === "sent" && (
                   <>
-                    <Mark id={o.id} outcome="replied" label="Got a reply" primary />
+                    {o.purpose === "referral" && o.jobId && <Mark id={o.id} outcome="referred" label="They referred me" primary />}
+                    <Mark id={o.id} outcome="replied" label="Got a reply" primary={o.purpose !== "referral"} />
                     <Mark id={o.id} outcome="opted_out" label="Said no" />
                     <Mark id={o.id} outcome="bounced" label="Bounced" />
                     {o.followups === 0 && o.kind === "initial" && <Mark id={o.id} outcome="unsent" label="Undo sent" />}

@@ -5,7 +5,7 @@ import { answerKey, resolveAnswers, type AnswerContext } from "@/apply/answers";
 import { parseAshby, parseGreenhouse, parseLever } from "@/apply/forms";
 import { chooseImmediate, chooseRange, chooseYesNo } from "@/apply/options";
 import { formUrl, targetFromUrl } from "@/apply/targets";
-import type { FilledAnswer } from "@/apply/types";
+import type { FilledAnswer, FormQuestion } from "@/apply/types";
 import type { Profile } from "@/lib/config";
 import { MasterResumeSchema } from "@/resume/master";
 
@@ -157,5 +157,34 @@ describe("answers on real forms", () => {
     assert.equal(key, "why are you interested in joining the {company} team");
     const a = resolveAnswers(supabase.questions, ctx({ company: "Supabase", approved: new Map([[key, "Because ..."]]) }));
     assert.equal(byLabel(a, /Why are you interested/).value, "Because ...");
+  });
+});
+
+describe("referrals on application forms", () => {
+  const qs: FormQuestion[] = [
+    { key: "who", label: "Who referred you?", required: true, kind: "text" },
+    { key: "were", label: "Were you referred by a current employee?", required: true, kind: "select", options: ["Yes", "No"] },
+    { key: "hear", label: "How did you hear about this job?", required: true, kind: "select", options: ["LinkedIn", "Employee Referral", "Other"] },
+    { key: "heardText", label: "How did you hear about us?", required: false, kind: "text" },
+  ];
+
+  it("says there's no referral when nobody referred you", () => {
+    const a = resolveAnswers(qs, ctx());
+    assert.equal(byLabel(a, /^Who referred/).value, "No referral");
+    assert.notEqual(byLabel(a, /^How did you hear about this/).value, "Employee Referral");
+  });
+
+  it("names the referrer, answers yes, and picks the referral source", () => {
+    const a = resolveAnswers(qs, ctx({ referredBy: "Asha Rao" }));
+    assert.equal(byLabel(a, /^Who referred/).value, "Asha Rao");
+    assert.equal(byLabel(a, /^Were you referred/).value, "Yes");
+    assert.equal(byLabel(a, /^How did you hear about this/).value, "Employee Referral");
+    assert.equal(byLabel(a, /^How did you hear about us/).value, "Employee referral (Asha Rao)");
+  });
+
+  it("a referral beats an answer saved for other companies", () => {
+    const key = answerKey("Who referred you?", "Rubrik");
+    const a = resolveAnswers(qs, ctx({ referredBy: "Asha Rao", approved: new Map([[key, "No referral"]]) }));
+    assert.equal(byLabel(a, /^Who referred/).value, "Asha Rao");
   });
 });

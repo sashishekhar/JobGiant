@@ -76,6 +76,7 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
       "",
       `<b>Emails</b>: drafts to send ${n((e) => e.status === "drafted")}${check ? ` (${check} to check first)` : ""} · ` +
         `sent ${n((e) => ["sent", "replied", "opted_out", "bounced"].includes(e.status))} · replied ${n((e) => e.status === "replied")}` +
+        (run.outreach?.referralAsks ? ` · ${run.outreach.referralAsks} new referral ask(s)` : "") +
         (run.outreach?.stoppedBy ? ` · ⚠ ${escapeHtml(run.outreach.stoppedBy)}` : ""),
     );
   }

@@ -1,4 +1,5 @@
 import type { Profile } from "@/lib/config";
+import { REFERRAL_QUESTION } from "@/outreach/referral";
 import type { MasterResume } from "@/resume/master";
 import { chooseByText, chooseDecline, chooseImmediate, chooseRange, chooseYesNo } from "./options";
 import type { FilledAnswer, FormQuestion } from "./types";
@@ -20,6 +21,7 @@ export interface AnswerContext {
   tier: string | null;
   engagement: string | null; // "internship" | "contractor" | null
   source: string; // where the job was found (for "how did you hear")
+  referredBy?: string | null; // who referred you for this job, if anyone
   approved: Map<string, string | string[]>;
   ctcToBaseRatio: number;
   internStipendFloor: number; // INR per month
@@ -92,7 +94,7 @@ const RULES: Rule[] = [
       ? false
       : undefined,
   (q, l) => (/(relative|family member|related to).{0,40}(work|employ)/.test(l) ? false : undefined),
-  (q, l) => (/(refer(red|ral)|who referred|referrer)/.test(l) ? (q.required ? "No referral" : null) : undefined),
+  (q, l) => (REFERRAL_QUESTION.test(l) ? (q.required ? "No referral" : null) : undefined),
 
   // --- sponsorship & authorization (sponsorship first: "sponsor you for a work permit" is not an authorization question) ---
   (q, l, c) => {
@@ -190,6 +192,23 @@ function asAnswer(q: FormQuestion, raw: string | string[] | boolean): { value: s
   return { value: raw };
 }
 
+const HEARD = /how did you (hear|find|learn|come across)|where did you (hear|find|see)|source of (this )?application/;
+const YES_NO = /^(were|was|have|has|did|do|are|is)\b|\?$/;
+
+/** Answers that change once someone referred you; undefined = not a referral question. */
+function referralAnswer(q: FormQuestion, l: string, referredBy: string): string | boolean | undefined {
+  const heard = HEARD.test(l);
+  if (!heard && !REFERRAL_QUESTION.test(l)) return undefined;
+  if (q.options) {
+    const pick = q.options.find((o) => /refer|employee/i.test(o));
+    if (pick) return pick;
+    if (heard) return undefined; // no referral option: the usual "how did you hear" answer
+    return true; // "Were you referred?" Yes / No
+  }
+  if (heard) return `Employee referral (${referredBy})`;
+  return YES_NO.test(l) && !/\b(name|who)\b/.test(l) ? true : referredBy;
+}
+
 export function resolveAnswers(questions: FormQuestion[], ctx: AnswerContext): FilledAnswer[] {
   return questions.map((q): FilledAnswer => {
     const base = { key: q.key, label: q.label, required: q.required, kind: q.kind };
@@ -199,6 +218,14 @@ export function resolveAnswers(questions: FormQuestion[], ctx: AnswerContext): F
       // Propose the obvious answer, but a person has to approve it every time.
       const draft = q.options ? chooseYesNo(q.options, true) ?? null : /name/i.test(q.label) ? ctx.profile.name : null;
       return { ...base, value: draft, source: "draft", needsReview: true, note: "legal / consent question — confirm it yourself" };
+    }
+
+    // Referred for this job: that beats any saved answer (those are about other companies).
+    const referral = ctx.referredBy ? referralAnswer(q, l, ctx.referredBy) : undefined;
+    if (referral !== undefined) {
+      const { value, note } = asAnswer(q, referral);
+      if (value !== null) return { ...base, value, source: "rule", needsReview: false };
+      return { ...base, value: null, source: "missing", needsReview: q.required, note: note ?? "add your referrer" };
     }
 
     const approved = ctx.approved.get(l);

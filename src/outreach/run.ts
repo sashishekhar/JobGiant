@@ -8,12 +8,16 @@ import { domainOf } from "@/radar/detect";
 import { findWebsites } from "@/radar/sources";
 import { candidateSummary } from "@/rank/review";
 import { draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
-import { contactRank, findPeople, hunterConfigured, HunterQuotaError, hunterSearchesLeft, trustedAddress } from "./people";
+import { findPeople, hunterConfigured, HunterQuotaError, hunterSearchesLeft, rankFor, trustedAddress, type Purpose } from "./people";
+import { isReferralCompany, type ReferralConfig } from "./referral";
 
 /**
  * Hiring-manager outreach, every night:
  *   write follow-ups that are due → pick companies, check they're worth it,
  *   find a contact, write a first email.
+ *
+ * Shortlisted jobs at big companies (referral.ts) get a referral ask to one of
+ * their engineers instead of an email to a leader.
  *
  * Nothing is ever sent from here. Drafts wait in the app; you send them from
  * your own mail and mark them sent (and later replied / said no / bounced).
@@ -30,6 +34,7 @@ export interface OutreachStats {
   triaged: number;
   lookedUp: number;
   drafted: number;
+  referralAsks: number; // of drafted
   needsReview: number;
   followups: number;
   stoppedBy: string | null;
@@ -39,6 +44,7 @@ const newStats = (): OutreachStats => ({
   triaged: 0,
   lookedUp: 0,
   drafted: 0,
+  referralAsks: 0,
   needsReview: 0,
   followups: 0,
   stoppedBy: null,
@@ -57,7 +63,7 @@ const firstName = (person: { name: string }, method: string) => (method === "pub
 async function writeFollowups(profile: Profile, followupDays: number, stats: OutreachStats): Promise<void> {
   const sent = await prisma.outreach.findMany({
     where: { kind: "initial", status: "sent", followups: 0, sentAt: { not: null } },
-    include: { person: { include: { company: true, emails: true } } },
+    include: { person: { include: { company: true, emails: true } }, job: { select: { title: true } } },
   });
   for (const o of sent) {
     const due = new Date(o.sentAt!.getTime() + followupDays * DAY);
@@ -67,9 +73,15 @@ async function writeFollowups(profile: Profile, followupDays: number, stats: Out
     }
     const method = o.person.emails.find((e) => e.address === o.toEmail)?.method ?? "hunter";
     const subject = /^re:/i.test(o.subject) ? o.subject : `Re: ${o.subject}`;
-    const body = followupEmail({ firstName: firstName(o.person, method), company: o.person.company.name, profile, original: { sentAt: o.sentAt!, body: o.body } });
+    const body = followupEmail({
+      firstName: firstName(o.person, method),
+      company: o.person.company.name,
+      profile,
+      original: { sentAt: o.sentAt!, body: o.body },
+      referralFor: o.purpose === "referral" ? o.job?.title : null,
+    });
     await prisma.$transaction([
-      prisma.outreach.create({ data: { personId: o.personId, jobId: o.jobId, toEmail: o.toEmail, kind: "followup", subject, body } }),
+      prisma.outreach.create({ data: { personId: o.personId, jobId: o.jobId, toEmail: o.toEmail, kind: "followup", purpose: o.purpose, subject, body } }),
       prisma.outreach.update({ where: { id: o.id }, data: { followups: { increment: 1 }, followupDue: null } }),
     ]);
     stats.followups++;
@@ -82,7 +94,8 @@ type CompanyRow = Company & { _count: { people: number } };
 
 interface Target {
   company: CompanyRow;
-  job: { id: number; title: string; url: string; status: string; jdText: string; review: Prisma.JsonValue } | null;
+  job: { id: number; title: string; url: string; status: string; jdText: string; review: Prisma.JsonValue; referredBy: string | null; referralHoldUntil: Date | null } | null;
+  purpose: Purpose; // "referral" only for a job at a big company
 }
 
 const triageOf = (c: Company): Triage | null => {
@@ -91,7 +104,7 @@ const triageOf = (c: Company): Triage | null => {
 };
 
 /** Companies to write to, best first: ones with a job on your shortlist, then the radar's best prospects. */
-async function pickTargets(cfg: { min_radar_score: number; recontact_after_days: number }): Promise<Target[]> {
+async function pickTargets(cfg: { min_radar_score: number; recontact_after_days: number; referrals: ReferralConfig }): Promise<Target[]> {
   const recent = await prisma.outreach.findMany({
     where: { createdAt: { gte: new Date(Date.now() - cfg.recontact_after_days * DAY) }, status: { not: "bounced" } },
     select: { person: { select: { companyId: true } } },
@@ -106,9 +119,13 @@ async function pickTargets(cfg: { min_radar_score: number; recontact_after_days:
     include: { company: { include: { _count: { select: { people: true } } } } },
   });
   for (const j of jobs) {
-    if (skip.has(j.companyId) || exhausted(j.company)) continue;
+    if (skip.has(j.companyId)) continue;
+    const purpose: Purpose = isReferralCompany(j.company, cfg.referrals) ? "referral" : "hiring";
+    if (purpose === "hiring" && exhausted(j.company)) continue;
+    // A referral only helps before you apply, and not once you have one.
+    if (purpose === "referral" && (j.status === "applied" || j.referredBy || (j.company.referralCheckedAt && j.company._count.people === 0))) continue;
     skip.add(j.companyId);
-    targets.push({ company: j.company, job: j });
+    targets.push({ company: j.company, job: j, purpose });
   }
 
   // Companies that posted a hiring address asked for exactly this email, so they go first whatever their score.
@@ -122,7 +139,7 @@ async function pickTargets(cfg: { min_radar_score: number; recontact_after_days:
   for (const c of radar) {
     if (skip.has(c.id) || exhausted(c) || triageOf(c)?.verdict === "skip") continue;
     skip.add(c.id);
-    targets.push({ company: c, job: null });
+    targets.push({ company: c, job: null, purpose: "hiring" });
   }
   return targets;
 }
@@ -191,14 +208,23 @@ function companyFacts(t: Target): EmailFacts {
   };
 }
 
-/** The best not-yet-emailed contact at a company: public hiring address, then engineering leaders, founders, recruiters. */
-async function bestContact(companyId: number) {
+/**
+ * The best not-yet-emailed contact at a company. Hiring email: public hiring address,
+ * then engineering leaders, founders, recruiters. Referral ask: engineers, then engineering managers.
+ */
+async function bestContact(companyId: number, purpose: Purpose) {
+  const rankOf = rankFor(purpose);
   const people = await prisma.person.findMany({ where: { companyId }, include: { emails: true, _count: { select: { outreach: true } } } });
   const addresses = people.flatMap((p) => p.emails.map((e) => e.address));
   const suppressed = new Set((await prisma.suppression.findMany({ where: { email: { in: addresses } } })).map((s) => s.email));
   return people
     .filter((p) => p._count.outreach === 0)
-    .flatMap((p) => p.emails.filter((e) => e.verification !== "bounced" && !suppressed.has(e.address)).map((e) => ({ person: p, email: e, rank: e.method === "public" ? 0 : (contactRank(p.role) ?? 9) })))
+    .flatMap((p) =>
+      p.emails
+        .filter((e) => e.verification !== "bounced" && !suppressed.has(e.address))
+        .map((e) => ({ person: p, email: e, rank: e.method === "public" ? (purpose === "hiring" ? 0 : null) : rankOf(p.role) })),
+    )
+    .filter((x): x is typeof x & { rank: number } => x.rank !== null)
     .sort((a, b) => a.rank - b.rank || (b.email.confidence ?? 0) - (a.email.confidence ?? 0))[0];
 }
 
@@ -225,23 +251,25 @@ async function writeFirstEmails(
   for (const t of worth) {
     if (stats.drafted >= limit) break;
     const c = t.company;
-    const lookup = hunter && !c.peopleCheckedAt && Boolean(c.domain) && stats.lookedUp < cfg.hunter_lookups_per_night;
-    if (!lookup && !c.hiringEmail && c._count.people === 0) continue; // nobody to write to (yet)
+    const referral = t.purpose === "referral";
+    const checked = referral ? c.referralCheckedAt : c.peopleCheckedAt;
+    const lookup = hunter && !checked && Boolean(c.domain) && stats.lookedUp < cfg.hunter_lookups_per_night;
+    if (!lookup && (referral || !c.hiringEmail) && c._count.people === 0) continue; // nobody to write to (yet)
     try {
-      await findPeople(c, { hunter: lookup });
+      await findPeople(c, { hunter: lookup, purpose: t.purpose });
       if (lookup) stats.lookedUp++;
     } catch (err) {
       if (!(err instanceof HunterQuotaError)) throw err;
       hunter = false;
       stats.stoppedBy = "Hunter credits used up for this month";
     }
-    const contact = await bestContact(c.id);
+    const contact = await bestContact(c.id, t.purpose);
     if (!contact) continue;
 
     const facts = { ...companyFacts(t), contactRole: contact.person.role };
     let result: Awaited<ReturnType<typeof draftEmail>>;
     try {
-      result = await draftEmail(candidate, facts);
+      result = await draftEmail(candidate, facts, t.purpose);
     } catch (err) {
       if (err instanceof ClaudeQuotaError) {
         stats.stoppedBy = "Claude usage limit reached";
@@ -262,15 +290,26 @@ async function writeFirstEmails(
         personId: contact.person.id,
         jobId: t.job?.id ?? null,
         toEmail: contact.email.address,
+        purpose: t.purpose,
         subject: result.draft.subject,
-        body: frameEmail(result.draft.body, { firstName: firstName(contact.person, contact.email.method), company: c.name, profile }),
+        body: frameEmail(result.draft.body, {
+          firstName: firstName(contact.person, contact.email.method),
+          company: c.name,
+          profile,
+          job: referral && t.job ? { title: t.job.title, url: t.job.url } : null,
+        }),
         needsReview: notes.length > 0,
         reviewNote: notes.join("; ") || null,
       },
     });
+    // Give the referral time to land before the application goes in (apply also sets this on its own).
+    if (referral && t.job && !t.job.referralHoldUntil && cfg.referrals.hold_days > 0) {
+      await prisma.job.update({ where: { id: t.job.id }, data: { referralHoldUntil: new Date(Date.now() + cfg.referrals.hold_days * DAY) } });
+    }
     stats.drafted++;
+    if (referral) stats.referralAsks++;
     if (notes.length) stats.needsReview++;
-    log.info(`drafted for ${contact.person.name} (${contact.person.role ?? "contact"}) at ${c.name}${notes.length ? ` — needs review: ${notes.join("; ")}` : ""}`);
+    log.info(`${referral ? "referral ask" : "drafted"} for ${contact.person.name} (${contact.person.role ?? "contact"}) at ${c.name}${notes.length ? ` — needs review: ${notes.join("; ")}` : ""}`);
   }
 }
 
@@ -283,7 +322,7 @@ export async function runOutreach(opts: { limit?: number } = {}): Promise<Outrea
   await writeFollowups(profile, cfg.followup_after_days, stats);
   await writeFirstEmails(profile, candidateSummary(profile, master), cfg, opts, stats);
   log.info(
-    `checked ${stats.triaged} companies · ${stats.lookedUp} Hunter lookups · drafted ${stats.drafted} (${stats.needsReview} to check first) · ` +
+    `checked ${stats.triaged} companies · ${stats.lookedUp} Hunter lookups · drafted ${stats.drafted} (${stats.referralAsks} referral asks, ${stats.needsReview} to check first) · ` +
       `follow-ups ${stats.followups}${stats.stoppedBy ? ` · stopped: ${stats.stoppedBy}` : ""}`,
   );
   return stats;

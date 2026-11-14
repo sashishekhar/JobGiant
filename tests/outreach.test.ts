@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { Profile } from "@/lib/config";
 import { factsText, followupEmail, frameEmail, lintEmail, OPT_OUT, stripFrame } from "@/outreach/compose";
 import { contactRank, pickContacts, trustedAddress } from "@/outreach/people";
+import { isReferralCompany, referralRank } from "@/outreach/referral";
 
 const profile = {
   name: "Test Candidate",
@@ -115,5 +116,78 @@ describe("email drafts", () => {
     assert.match(factsText(facts), /has applied/);
     assert.match(factsText({ ...facts, job: { ...facts.job, applied: false } }), /is applying/);
     assert.match(factsText({ ...facts, job: null }), /No specific job/);
+  });
+});
+
+describe("referrals", () => {
+  const cfg = { enabled: true, pay_tiers: ["T1", "T2"] as ("T1" | "T2" | "T3")[], min_team_size: 500, hold_days: 5 };
+
+  it("asks for referrals at big companies only", () => {
+    assert.ok(isReferralCompany({ payTier: "T1", teamSize: null }, cfg));
+    assert.ok(isReferralCompany({ payTier: null, teamSize: 2000 }, cfg));
+    assert.ok(!isReferralCompany({ payTier: "T3", teamSize: 40 }, cfg));
+    assert.ok(!isReferralCompany({ payTier: null, teamSize: null }, cfg));
+    assert.ok(!isReferralCompany({ payTier: "T1", teamSize: 5000 }, { ...cfg, enabled: false }));
+  });
+
+  const cases: [string | null, number | null][] = [
+    ["Software Engineer", 1],
+    ["Senior Backend Engineer", 1],
+    ["SDE II", 1],
+    ["Member of Technical Staff", 1],
+    ["Staff Software Engineer, Platform", 1],
+    ["Engineering Manager", 2],
+    ["Tech Lead", 2],
+    ["CTO", null],
+    ["VP of Engineering", null],
+    ["Director of Engineering", null],
+    ["Co-founder", null],
+    ["Technical Recruiter", null],
+    ["Software Engineering Intern", null],
+    ["Sales Engineer", null],
+    ["Product Designer", null],
+    [null, null],
+  ];
+  for (const [role, rank] of cases) it(`${role ?? "no title"} → ${rank ?? "skip"}`, () => assert.equal(referralRank(role), rank));
+
+  it("picks engineers from Hunter results for a referral ask", () => {
+    const picked = pickContacts(
+      [
+        { value: "cto@big.com", type: "personal", confidence: 99, position: "CTO" },
+        { value: "em@big.com", type: "personal", confidence: 95, position: "Engineering Manager" },
+        { value: "dev@big.com", type: "personal", confidence: 80, first_name: "Dev", last_name: "S", position: "Software Engineer" },
+      ],
+      3,
+      "referral",
+    );
+    assert.deepEqual(
+      picked.map((c) => [c.email, c.rank]),
+      [
+        ["dev@big.com", 1],
+        ["em@big.com", 2],
+      ],
+    );
+  });
+
+  it("a referral draft has to actually ask for one", () => {
+    const source = "Company: Big\nSpecific job: Backend Engineer";
+    const d = {
+      subject: "Referral for the Backend Engineer role",
+      body:
+        "I'm about to apply for the Backend Engineer role at Big and wanted to reach out to someone on the engineering side first.\n\n" +
+        "I built GymLog AI, a Next.js and Postgres app with a typed API layer and background jobs, which lines up with the role's focus on APIs.\n\n" +
+        "Would you be comfortable referring me? I can send my resume and a two-line summary to paste into the form.",
+    };
+    assert.deepEqual(lintEmail(d, source, "Big", "referral"), []);
+    const noAsk = { ...d, body: d.body.replace("Would you be comfortable referring me?", "Would you be open to a quick chat?") };
+    assert.match(lintEmail(noAsk, source, "Big", "referral").join(), /never actually asks/);
+  });
+
+  it("puts the job link in a referral email and its follow-up talks about the role", () => {
+    const body = frameEmail("Middle.", { firstName: "Dev", company: "Big", profile, job: { title: "Backend Engineer", url: "https://big.com/jobs/1" } });
+    assert.match(body, /The role: Backend Engineer, https:\/\/big\.com\/jobs\/1/);
+    const f = followupEmail({ firstName: "Dev", company: "Big", profile, original: { sentAt: new Date("2026-11-01"), body }, referralFor: "Backend Engineer" });
+    assert.match(f, /about the Backend Engineer role at Big/);
+    assert.match(f, /referring me/);
   });
 });

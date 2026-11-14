@@ -8,6 +8,8 @@ import { logger } from "@/lib/log";
 import { getAutomation, getMasterResume, getProfile } from "@/lib/settings";
 import { deleteFile, putFile, signedUrl } from "@/lib/storage";
 import { ClaudeQuotaError } from "@/llm/claude";
+import { hunterConfigured } from "@/outreach/people";
+import { isReferralCompany } from "@/outreach/referral";
 import { candidateSummary } from "@/rank/review";
 import { resolveAnswers } from "./answers";
 import { draftAnswers } from "./draft";
@@ -25,7 +27,9 @@ import type { FilledAnswer } from "./types";
  *
  * Submitted automatically only when: auto-apply switch on · the form has no part
  * we can't fill · every required question answered with nothing awaiting your
- * approval · under the daily cap and the per-company cap · no CAPTCHA challenge.
+ * approval · under the daily cap and the per-company cap · no CAPTCHA challenge ·
+ * not waiting for a referral (big companies: a few days after the referral ask,
+ * unless you started this one job by hand with "Apply now").
  */
 
 const log = logger("apply");
@@ -92,16 +96,29 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
           OR: [{ applications: { none: {} } }, { applications: { some: { status: { in: ["needs_review", "prepared"] } } } }],
         },
     include: {
-      company: { select: { id: true, name: true, atsType: true, atsToken: true } },
+      company: { select: { id: true, name: true, atsType: true, atsToken: true, payTier: true, teamSize: true } },
       resumes: { orderBy: { createdAt: "desc" }, take: 1 },
       applications: { orderBy: { createdAt: "desc" }, take: 1 },
     },
     orderBy: { score: "desc" },
   });
 
+  const DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   for (const job of jobs) {
     const existing = job.applications[0];
     if (existing?.status === "submitted") continue; // never apply twice
+
+    // Big company with no referral yet: start (or keep) the wait so a referral can go in first.
+    // Only when outreach can actually ask someone; "Apply now" for one job (opts.jobId) skips it.
+    let referralWait: string | null = null;
+    if (!opts.jobId && !job.referredBy && isReferralCompany(job.company, f.outreach.referrals) && (job.referralHoldUntil || hunterConfigured())) {
+      let until = job.referralHoldUntil;
+      if (!until && f.outreach.referrals.hold_days > 0) {
+        until = new Date(Date.now() + f.outreach.referrals.hold_days * 86_400_000);
+        if (!opts.dryRun) await prisma.job.update({ where: { id: job.id }, data: { referralHoldUntil: until } });
+      }
+      if (until && until.getTime() > Date.now()) referralWait = `waiting for a referral until ${DATE.format(until)}`;
+    }
     const resume = job.resumes[0];
     const target = targetForJob(job);
     const save = (data: Omit<Prisma.ApplicationUncheckedCreateInput, "jobId">) =>
@@ -124,6 +141,7 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
         tier: job.locationTier,
         engagement: job.engagement,
         source: job.source,
+        referredBy: job.referredBy,
         approved,
         ctcToBaseRatio: f.salary.ctc_to_base_ratio,
         internStipendFloor: f.salary.intern_min_stipend_inr_month,
@@ -156,6 +174,7 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
         ...spec.manualReasons,
         ...(waiting.length ? [`${waiting.length} answer(s) need you`] : []),
         ...(!automation.autoApply ? ["auto-apply is off"] : []),
+        ...(referralWait ? [referralWait] : []),
         ...(opts.dryRun ? ["dry run"] : []),
       ];
       const capBlock = blockers.length ? null : await capsAllow(job.company.id, f.caps);

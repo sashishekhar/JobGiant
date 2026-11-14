@@ -39,6 +39,7 @@ model Company {
   radarNotes    Json? // raw details: round text, roles, source links
   emailPattern  String? // e.g. "{first}.{last}" (from Hunter)
   peopleCheckedAt DateTime? // when we last looked up people to contact (one Hunter lookup per company)
+  referralCheckedAt DateTime? // when we last looked up engineers to ask for a referral (one Hunter lookup per company)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -88,6 +89,8 @@ model Job {
   score          Float? // final ranking score 0-100
   rankedAt       DateTime?
   status         String    @default("new") // new | shortlisted | skipped (by ranking) | dismissed (by you) | tailored | applied | manual | closed
+  referredBy     String? // who referred you (you fill it in); application forms use it
+  referralHoldUntil DateTime? // big companies: don't submit before this, so a referral can land first
 
   resumes      Resume[]
   applications Application[]
@@ -178,6 +181,7 @@ model Outreach {
   job           Job?      @relation(fields: [jobId], references: [id])
   toEmail       String
   kind          String    @default("initial") // initial | followup
+  purpose       String    @default("hiring") // hiring (to a hiring manager / founder) | referral (to an engineer, about one job)
   subject       String
   body          String
   needsReview   Boolean   @default(false) // e.g. guessed address, or the draft failed a check

@@ -1,12 +1,14 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
+import { referralRank } from "./referral";
 
 /**
  * Who to write to at a company, cheapest source first:
  *  1. a public hiring address (e.g. written in a Hacker News "Who is hiring?" post)
  *  2. Hunter's domain search (free plan: ~50 credits a month, so one lookup per company, ever)
- * Engineering leaders first, then founders, then recruiters. Everyone else is skipped:
- * this is hiring-manager outreach, not asking engineers for referrals.
+ * For a hiring email: engineering leaders first, then founders, then recruiters.
+ * For a referral ask (big companies, see referral.ts): engineers, then engineering managers.
+ * Everyone else is skipped.
  *
  * Env: HUNTER_API_KEY (hunter.io → API).
  */
@@ -16,6 +18,10 @@ const HUNTER = "https://api.hunter.io/v2";
 
 /** Hunter's free plan is out of searches (or rate-limited); try again next month. */
 export class HunterQuotaError extends Error {}
+/** Hunter didn't recognize a filter value (its department / seniority lists aren't fixed). */
+class HunterFilterError extends Error {}
+
+export type Purpose = "hiring" | "referral";
 
 export const hunterConfigured = () => Boolean(process.env.HUNTER_API_KEY);
 
@@ -57,11 +63,14 @@ interface HunterEmail {
 
 const VERIFICATION: Record<string, string> = { valid: "verified", accept_all: "catch_all" };
 
+export const rankFor = (purpose: Purpose) => (purpose === "referral" ? referralRank : contactRank);
+
 /** Ranked contacts from a Hunter domain-search response (pure, so it's testable). */
-export function pickContacts(emails: HunterEmail[], max = 3): Contact[] {
+export function pickContacts(emails: HunterEmail[], max = 3, purpose: Purpose = "hiring"): Contact[] {
+  const rankOf = rankFor(purpose);
   return emails
     .filter((e) => e.type !== "generic" && e.verification?.status !== "invalid")
-    .map((e) => ({ e, rank: contactRank(e.position) }))
+    .map((e) => ({ e, rank: rankOf(e.position) }))
     .filter((x): x is { e: HunterEmail; rank: number } => x.rank !== null)
     .sort((a, b) => a.rank - b.rank || (b.e.confidence ?? 0) - (a.e.confidence ?? 0))
     .slice(0, max)
@@ -88,6 +97,7 @@ async function hunter<T>(path: string, params: Record<string, string>): Promise<
   const body = (await res.json().catch(() => ({}))) as { data?: T; errors?: { id?: string; details?: string }[] };
   if (res.ok && body.data) return body.data;
   const detail = body.errors?.map((e) => e.details ?? e.id).join("; ") ?? "";
+  if (res.status === 400 && body.errors?.some((e) => /invalid_(department|seniority)/.test(e.id ?? ""))) throw new HunterFilterError(detail);
   if (res.status === 429 || /usage_exceeded|exceeded|quota|upgrade/i.test(`${body.errors?.map((e) => e.id).join(" ")} ${detail}`)) {
     throw new HunterQuotaError(`Hunter: ${detail || "out of credits"}`);
   }
@@ -109,14 +119,39 @@ async function save(companyId: number, c: Contact): Promise<void> {
   await prisma.emailAddr.create({ data: { personId: person.id, address: c.email, method: c.method, verification: c.verification, confidence: c.confidence } });
 }
 
+type DomainSearch = { pattern?: string | null; emails?: HunterEmail[] };
+
+/** Engineers at a domain: Hunter filtered to engineering, falling back to everyone if it rejects the filter. */
+async function searchEngineers(domain: string): Promise<DomainSearch> {
+  const base = { domain, type: "personal", limit: "10" };
+  try {
+    return await hunter<DomainSearch>("/domain-search", { ...base, department: "it,engineering", seniority: "junior,senior" });
+  } catch (err) {
+    if (!(err instanceof HunterFilterError)) throw err;
+    log.warn(`Hunter rejected the engineering filter (${err.message}); searching without it`);
+    return hunter<DomainSearch>("/domain-search", base);
+  }
+}
+
 /**
- * Finds and stores contacts for a company (at most one Hunter lookup per company).
+ * Finds and stores contacts for a company: at most one Hunter lookup per company
+ * for hiring emails, and one more (engineers only) if it's a referral company.
  * Returns how many usable contacts it now has.
  */
 export async function findPeople(
-  company: { id: number; name: string; domain: string | null; hiringEmail: string | null; peopleCheckedAt: Date | null },
-  opts: { hunter: boolean },
+  company: { id: number; name: string; domain: string | null; hiringEmail: string | null; peopleCheckedAt: Date | null; referralCheckedAt: Date | null },
+  opts: { hunter: boolean; purpose?: Purpose },
 ): Promise<number> {
+  if (opts.purpose === "referral") {
+    if (opts.hunter && !company.referralCheckedAt && company.domain && hunterConfigured()) {
+      const data = await searchEngineers(company.domain);
+      const contacts = pickContacts(data.emails ?? [], 3, "referral");
+      for (const c of contacts) await save(company.id, c);
+      await prisma.company.update({ where: { id: company.id }, data: { referralCheckedAt: new Date(), emailPattern: data.pattern ?? undefined } });
+      log.info(`${company.name}: ${data.emails?.length ?? 0} engineers on Hunter, ${contacts.length} to ask for a referral`);
+    }
+    return prisma.emailAddr.count({ where: { person: { companyId: company.id }, verification: { not: "bounced" } } });
+  }
   if (company.hiringEmail) {
     await save(company.id, {
       name: `${company.name} hiring team`,

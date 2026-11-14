@@ -6,7 +6,7 @@ import { BOARDS } from "@/sources/boards";
 import { monthlyUsageUsd } from "@/sources/boards/apify";
 import { mapLimit } from "@/sources/http";
 import type { AtsType, RawJob } from "@/sources/types";
-import { closeMissing, closeStaleBoardJobs, ingestJobs, syncSeedCompanies } from "./ingest";
+import { closeCopiesOfClosedPostings, closeMissing, closeStaleListings, ingestJobs, syncSeedCompanies } from "./ingest";
 import { buildRules, prefilter, type DropReason, type PrefilterRules } from "./prefilter";
 
 const log = logger("fetch");
@@ -84,7 +84,8 @@ export async function runFetch(): Promise<SourceStats[]> {
     }
     boardStats.push(stats);
   }
-  const staleClosed = await closeStaleBoardJobs(BOARDS.map((b) => b.name), runStart);
+  const staleClosed = await closeStaleListings(runStart);
+  const copiesClosed = await closeCopiesOfClosedPostings(runStart);
   await recordApifyUsage();
 
   const all = [...atsStats.values(), ...boardStats];
@@ -95,7 +96,8 @@ export async function runFetch(): Promise<SourceStats[]> {
     );
     if (s.error) log.warn(`${s.source}: ${s.error}`);
   }
-  if (staleClosed) log.info(`closed ${staleClosed} board jobs unseen for 3 weeks`);
+  if (staleClosed) log.info(`closed ${staleClosed} job-site listings unseen for 3 weeks`);
+  if (copiesClosed) log.info(`closed ${copiesClosed} job-site copies of postings the company took off its board`);
   log.info(`done in ${((Date.now() - runStart.getTime()) / 1000).toFixed(0)}s`);
   return all;
 }

@@ -104,6 +104,13 @@ outreach:
   min_radar_score: 40 # radar companies below this aren't emailed (job-linked ones always are)
   followup_after_days: 7 # one follow-up in the same thread if there's no reply
   recontact_after_days: 120 # never email the same company again within this
+  # Big companies: instead of emailing a leader, ask an engineer to refer you for the
+  # specific shortlisted job, and hold the application a few days so the referral lands first.
+  referrals:
+    enabled: true
+    pay_tiers: [T1, T2] # companies in these tiers (config/companies.yaml) count as big
+    min_team_size: 500 # ...and so does any company with at least this many people, when known
+    hold_days: 5 # don't auto-submit before this; "Apply now" in the app skips the wait
 
 schedule:
   nightly_time: "22:30"

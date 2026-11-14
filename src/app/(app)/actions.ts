@@ -67,13 +67,15 @@ export async function discardOutreachAction(form: FormData): Promise<void> {
   revalidatePath("/outreach");
 }
 
-const OUTCOMES = ["sent", "unsent", "replied", "opted_out", "bounced"] as const;
+const OUTCOMES = ["sent", "unsent", "replied", "referred", "opted_out", "bounced"] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
 /**
  * What happened to an email you sent yourself. "sent" starts the follow-up
  * clock; an answer (reply, "no", bounce) closes the whole conversation with that
  * person, and "no" / bounce put the address on the do-not-contact list.
+ * "referred" is a reply to a referral ask that said yes: the job records who
+ * referred you, and application forms use it.
  */
 export async function markOutreachAction(form: FormData): Promise<void> {
   await requireUser();
@@ -90,20 +92,35 @@ export async function markOutreachAction(form: FormData): Promise<void> {
     await prisma.outreach.updateMany({ where: { id, status: "sent", followups: 0 }, data: { status: "drafted", sentAt: null, followupDue: null } });
   } else {
     const now = new Date();
+    const status = outcome === "referred" ? "replied" : outcome;
+    const referrer = outcome === "referred" && row.jobId ? await prisma.person.findUnique({ where: { id: row.personId }, select: { name: true } }) : null;
     await prisma.$transaction([
       prisma.outreach.updateMany({
         where: { personId: row.personId, status: "sent" },
-        data: { status: outcome, followupDue: null, ...(outcome === "bounced" ? {} : { repliedAt: now }) },
+        data: { status, followupDue: null, ...(outcome === "bounced" ? {} : { repliedAt: now }) },
       }),
+      ...(referrer ? [prisma.job.update({ where: { id: row.jobId! }, data: { referredBy: referrer.name } })] : []),
       prisma.outreach.updateMany({ where: { personId: row.personId, status: "drafted", kind: "followup" }, data: { status: "skipped", reviewNote: "they already answered" } }),
-      ...(outcome === "replied"
+      ...(outcome === "replied" || outcome === "referred"
         ? []
         : [prisma.suppression.upsert({ where: { email: row.toEmail }, create: { email: row.toEmail, reason: outcome }, update: { reason: outcome } })]),
       ...(outcome === "bounced" ? [prisma.emailAddr.updateMany({ where: { address: row.toEmail }, data: { verification: "bounced" } })] : []),
     ]);
   }
   revalidatePath("/outreach");
+  revalidatePath("/shortlist");
   revalidatePath("/");
+}
+
+/** "Referred by": who referred you for a job (empty clears it). Application forms use it from the next apply run. */
+export async function setReferredByAction(form: FormData): Promise<void> {
+  await requireUser();
+  const id = Number(form.get("jobId"));
+  if (!Number.isInteger(id)) return;
+  const name = String(form.get("referredBy") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  await prisma.job.update({ where: { id }, data: { referredBy: name || null } });
+  revalidatePath("/shortlist");
+  revalidatePath(`/jobs/${id}/apply`);
 }
 
 /** "Not interested": ranking never shortlists this job again. */

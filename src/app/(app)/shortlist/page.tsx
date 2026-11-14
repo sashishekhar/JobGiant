@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
-import { dismissJobAction, markAppliedAction, tailorJobAction } from "../actions";
+import { dismissJobAction, markAppliedAction, setReferredByAction, tailorJobAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +10,56 @@ type JobWithCompany = Prisma.JobGetPayload<{
     company: { select: { name: true; payTier: true } };
     resumes: { select: { id: true }; take: 1 };
     applications: { select: { status: true }; take: 1 };
+    outreach: { select: { status: true; person: { select: { name: true; role: true } } }; take: 1 };
   };
 }>;
 interface ReviewLite {
   why_you?: string;
   red_flags?: string[];
   missing_must_haves?: string[];
+}
+
+const DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const ASK_STATUS: Record<string, string> = { drafted: "draft waiting for you to send", sent: "sent, no answer yet", replied: "answered", opted_out: "said no", bounced: "bounced", skipped: "discarded" };
+
+/** Referral status for one job: who referred you, or the ask in flight and how long applying waits. */
+function Referral({ job }: { job: JobWithCompany }) {
+  const ask = job.outreach[0];
+  const waiting = !job.referredBy && job.referralHoldUntil && job.referralHoldUntil.getTime() > Date.now();
+  return (
+    <div className="mt-2 space-y-1 text-xs">
+      {job.referredBy ? (
+        <div className="text-emerald-300">Referred by {job.referredBy}: application forms will say so.</div>
+      ) : (
+        <>
+          {ask && (
+            <div className="text-slate-400">
+              Referral asked:{" "}
+              <Link href="/outreach" className="underline">
+                {ask.person.name}
+                {ask.person.role ? ` (${ask.person.role})` : ""}
+              </Link>{" "}
+              · {ASK_STATUS[ask.status] ?? ask.status}
+            </div>
+          )}
+          {waiting && <div className="text-amber-300/80">Not submitted before {DATE.format(job.referralHoldUntil!)}, so a referral can go in first. Apply now skips the wait.</div>}
+        </>
+      )}
+      <details>
+        <summary className="cursor-pointer text-slate-500">{job.referredBy ? "Change referrer" : "Got a referral?"}</summary>
+        <form action={setReferredByAction} className="mt-1 flex gap-2">
+          <input type="hidden" name="jobId" value={job.id} />
+          <input
+            name="referredBy"
+            defaultValue={job.referredBy ?? ""}
+            placeholder="Referrer's name (empty to clear)"
+            className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+          />
+          <button className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800">Save</button>
+        </form>
+      </details>
+    </div>
+  );
 }
 
 const TIER_LABEL: Record<string, string> = { A: "Remote", B: "Hybrid", C: "Onsite", D: "Abroad + visa" };
@@ -61,6 +105,7 @@ function JobCard({ job }: { job: JobWithCompany }) {
       <div className="mt-1 text-xs text-slate-500">{job.locationRaw}</div>
       {review.why_you && <p className="mt-2 text-sm text-slate-200">{review.why_you}</p>}
       {(review.red_flags?.length ?? 0) > 0 && <p className="mt-1 text-xs text-amber-300/80">⚠ {review.red_flags!.join(" · ")}</p>}
+      <Referral job={job} />
 
       <div className="mt-3 flex gap-2">
         <a href={job.applyUrl ?? job.url} target="_blank" className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium active:bg-blue-700">
@@ -104,6 +149,12 @@ export default async function ShortlistPage() {
     company: { select: { name: true, payTier: true } },
     resumes: { select: { id: true }, orderBy: { createdAt: "desc" }, take: 1 },
     applications: { select: { status: true }, orderBy: { updatedAt: "desc" }, take: 1 },
+    outreach: {
+      where: { purpose: "referral", kind: "initial" },
+      select: { status: true, person: { select: { name: true, role: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 1,
+    },
   } as const;
   const [shortlist, unknownSalary, awaiting, lastRanked] = await Promise.all([
     prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, include }),

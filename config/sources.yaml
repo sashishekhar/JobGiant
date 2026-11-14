@@ -28,14 +28,17 @@ jobspy:
 # apify: sites without a working open-source scraper, through paid Apify actors.
 # Every run is skipped once the Apify account's usage this month reaches
 # monthly_budget_usd (the free plan includes $5; child actors are counted too).
-#   every_days: 1 = nightly, 3 = every third night
+#   every_days: 1 = nightly, 2 = every other night; counted from the run's last
+#               success, so a late or skipped night just moves it to the next one
 #   keywords:   optional; one per run, rotating night by night (sent as the actor's "keyword")
 #   input:      passed to the actor as-is
 apify:
   monthly_budget_usd: 4.5
   runs:
-    # LinkedIn blocks GitHub's servers for JobSpy. This actor bills a minimum of
-    # 150 rows (~$0.11) per run, so it runs every 3rd night over a 7-day window. ≈ $1.10/month
+    # LinkedIn blocks GitHub's servers for JobSpy. This actor bills ~$0.125 per run
+    # (150 rows, and every run fills them). The window can only be 1, 7 or 30 days, so
+    # each search runs every 3rd night over 7 days; two searches with different keywords
+    # find more distinct jobs than one search run more often. ≈ $1.25/month each
     - name: linkedin
       actor: cheap_scraper~linkedin-job-scraper
       parser: linkedin
@@ -43,7 +46,19 @@ apify:
       input:
         keyword: ["software engineer", "full stack developer"]
         location: India
-        publishedAt: r604800 # last 7 days
+        publishedAt: r604800 # last 7 days (allowed: r86400, r604800, r2592000)
+        experienceLevel: [internship, entry-level, associate]
+        jobTitleExclude: [senior, sr, staff, lead, principal, manager, director, architect]
+        excludeRecruitingAgencies: true
+        maxItems: 150
+    - name: linkedin-more
+      actor: cheap_scraper~linkedin-job-scraper
+      parser: linkedin
+      every_days: 3
+      input:
+        keyword: ["software developer", "frontend developer", "backend developer"]
+        location: India
+        publishedAt: r604800
         experienceLevel: [internship, entry-level, associate]
         jobTitleExclude: [senior, sr, staff, lead, principal, manager, director, architect]
         excludeRecruitingAgencies: true

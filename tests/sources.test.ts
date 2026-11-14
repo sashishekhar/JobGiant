@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { parseAshby } from "@/sources/ats/ashby";
-import { parseFeed, parseLinkedIn } from "@/sources/boards/apify";
+import { isDue, parseFeed, parseLinkedIn } from "@/sources/boards/apify";
 import { parseGreenhouse } from "@/sources/ats/greenhouse";
 import { parseLever } from "@/sources/ats/lever";
 import { parseHimalayas } from "@/sources/boards/himalayas";
@@ -129,4 +129,17 @@ describe("apify LinkedIn actor", () => {
     assert.ok(jobs.some((j) => j.level));
     for (const j of jobs) if (j.yoe) assert.ok(Number.isFinite(j.yoe.min));
   });
+});
+
+describe("apify schedule", () => {
+  const at = (iso: string) => new Date(iso);
+  it("runs a never-run search right away", () => assert.equal(isDue(undefined, 3, at("2026-11-15T17:10:00Z")), true));
+  it("counts every_days from the last success, with slack for late starts", () => {
+    assert.equal(isDue("2026-11-12T22:40:00Z", 3, at("2026-11-15T17:10:00Z")), true, "2.8 days later counts as 3");
+    assert.equal(isDue("2026-11-12T22:40:00Z", 3, at("2026-11-14T22:40:00Z")), false);
+    assert.equal(isDue("2026-11-14T17:10:00Z", 1, at("2026-11-15T17:10:00Z")), true);
+    assert.equal(isDue("2026-11-15T17:10:00Z", 1, at("2026-11-15T20:00:00Z")), false, "a manual run the same evening doesn't repeat it");
+  });
+  it("catches up after a skipped night instead of waiting another full cycle", () =>
+    assert.equal(isDue("2026-11-06T22:00:00Z", 3, at("2026-11-10T00:39:00Z")), true));
 });

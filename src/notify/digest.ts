@@ -1,3 +1,4 @@
+import { LIVE_KIT } from "@/apply/kits";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import type { OutreachStats } from "@/outreach/run";
@@ -30,7 +31,8 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   const month = new Date().toISOString().slice(0, 7);
 
   const [kits, shortlist, unknownSalary, openJobs, applied, budget, emails, replies] = await Promise.all([
-    prisma.application.groupBy({ by: ["status"], where: { updatedAt: { gte: since } }, _count: true }),
+    // Submitted ones, plus kits whose job is still open and on your list
+    prisma.application.groupBy({ by: ["status", "method"], where: { updatedAt: { gte: since }, OR: [{ status: "submitted" }, LIVE_KIT] }, _count: true }),
     prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
     prisma.job.findMany({
       where: { status: "new", closedAt: null, eligibility: "ok", salaryStatus: "unknown", fitScore: { gte: 7 }, rankedAt: { gte: since } },
@@ -56,11 +58,11 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     lines.push("", "Nothing passes every rule tonight.");
   }
 
-  const count = (st: string) => kits.find((k) => k.status === st)?._count ?? 0;
+  const count = (st: string, method?: string) => kits.filter((k) => k.status === st && (!method || k.method === method)).reduce((sum, k) => sum + k._count, 0);
   if (kits.length) {
     lines.push(
       "",
-      `<b>Applications</b>: submitted ${count("submitted")} · ready ${count("prepared")} · need you ${count("needs_review")}` +
+      `<b>Applications</b>: submitted ${count("submitted")} · ready ${count("prepared", "auto")} · need you ${count("needs_review")} · apply by hand ${count("prepared", "manual")}` +
         (count("blocked") + count("failed") ? ` · ⚠ couldn't submit ${count("blocked") + count("failed")}` : ""),
     );
   }

@@ -4,8 +4,10 @@ import { describe, it } from "node:test";
 import { answerKey, resolveAnswers, type AnswerContext } from "@/apply/answers";
 import { parseAshby, parseGreenhouse, parseLever } from "@/apply/forms";
 import { chooseImmediate, chooseRange, chooseYesNo } from "@/apply/options";
+import { jdSimilarity, pickPosting, placeMatch, titleSimilarity } from "@/apply/board-match";
 import { formUrl, targetFromUrl } from "@/apply/targets";
 import type { FilledAnswer, FormQuestion } from "@/apply/types";
+import type { RawJob } from "@/sources/types";
 import type { Profile } from "@/lib/config";
 import { MasterResumeSchema } from "@/resume/master";
 
@@ -69,6 +71,41 @@ describe("targets", () => {
     assert.equal(targetFromUrl("https://www.linkedin.com/jobs/view/123"), null);
   });
   it("builds form URLs", () => assert.equal(formUrl({ type: "lever", board: "hevodata", postingId: "x" }), "https://jobs.lever.co/hevodata/x/apply"));
+});
+
+describe("finding a job-site posting on the company's own board", () => {
+  const jd = (topic: string) =>
+    `We are looking for a fresh graduate to join our ${topic} team in India. You will build and ship services used by thousands of customers, ` +
+    `write clean tested code in TypeScript and Go, review pull requests, take part in on-call with support from senior engineers, and work closely ` +
+    `with product managers and designers to turn customer problems into features. You have a degree in computer science or a related field, ` +
+    `strong fundamentals in data structures and algorithms, and curiosity about distributed systems. We offer mentorship, a learning budget and a hybrid setup.`;
+  const posting = (over: Partial<RawJob>): RawJob => ({ source: "ashby", sourceJobId: "p1", company: { name: "Acme" }, title: "Backend Engineer", url: "", locationRaw: "Remote - India", jdText: jd("backend"), ...over });
+  const job = { title: "Backend Engineer", jdText: jd("backend"), locationRaw: "Bengaluru, Karnataka, India" };
+
+  it("compares titles and descriptions", () => {
+    assert.equal(titleSimilarity("Software Engineer, New Grad", "Software Engineer - New Grad (Remote)"), 1);
+    assert.ok(titleSimilarity("Backend Engineer – GTM Engineering", "GTM Engineer") < 0.75);
+    assert.equal(jdSimilarity(jd("backend"), jd("backend")), 1);
+    assert.ok(jdSimilarity(jd("backend"), jd("backend").slice(0, 400)) > 0.95, "a description cut short by the job site still matches");
+    assert.ok(jdSimilarity(jd("backend"), "Join our sales team to grow revenue across APAC and close enterprise deals with banks and insurers worldwide.") === 0);
+  });
+  it("matches places", () => {
+    assert.equal(placeMatch("Bangalore, India", "Bengaluru; Hyderabad"), 2);
+    assert.equal(placeMatch("Bengaluru, Karnataka, India", "Remote - India"), 1);
+    assert.equal(placeMatch("Bengaluru, Karnataka, India", "Singapore; SG-Singapore"), 0);
+    assert.equal(placeMatch("London, United Kingdom", "London"), 2);
+  });
+  it("picks the same posting and nothing else", () => {
+    assert.equal(pickPosting(job, [posting({ sourceJobId: "sales", title: "Account Executive", jdText: "Sell things to banks." }), posting({})])?.sourceJobId, "p1");
+    assert.equal(pickPosting(job, [posting({ locationRaw: "Singapore" }), posting({ locationRaw: "Toronto, Canada" })]), null, "same role, only abroad");
+    assert.equal(pickPosting(job, [posting({ jdText: "Performance technician for our trading floor in New York." })]), null, "same name, different company");
+    assert.equal(pickPosting(job, [posting({ title: "Frontend Engineer", jdText: jd("frontend") })]), null, "sibling role");
+  });
+  it("prefers the job's own city and won't guess between other cities", () => {
+    const two = [posting({ sourceJobId: "hyd", locationRaw: "Hyderabad, India" }), posting({ sourceJobId: "blr", locationRaw: "Bengaluru, India" })];
+    assert.equal(pickPosting(job, two)?.sourceJobId, "blr");
+    assert.equal(pickPosting({ ...job, locationRaw: "Pune, India" }, two), null);
+  });
 });
 
 describe("options", () => {

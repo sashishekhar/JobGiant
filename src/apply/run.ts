@@ -12,6 +12,7 @@ import { hunterConfigured } from "@/outreach/people";
 import { isReferralCompany } from "@/outreach/referral";
 import { candidateSummary } from "@/rank/review";
 import { resolveAnswers } from "./answers";
+import { findOnCompanyBoard } from "./board-match";
 import { draftAnswers } from "./draft";
 import { fillForm, submitForm, withBrowser } from "./fill";
 import { readForm } from "./forms";
@@ -96,7 +97,7 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
           OR: [{ applications: { none: {} } }, { applications: { some: { status: { in: ["needs_review", "prepared"] } } } }],
         },
     include: {
-      company: { select: { id: true, name: true, atsType: true, atsToken: true, payTier: true, teamSize: true } },
+      company: { select: { id: true, name: true, atsType: true, atsToken: true, payTier: true, teamSize: true, radarCheckedAt: true } },
       resumes: { orderBy: { createdAt: "desc" }, take: 1 },
       applications: { orderBy: { createdAt: "desc" }, take: 1 },
     },
@@ -120,11 +121,31 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
       if (until && until.getTime() > Date.now()) referralWait = `waiting for a referral until ${DATE.format(until)}`;
     }
     const resume = job.resumes[0];
-    const target = targetForJob(job);
+    // A job site's link → the same posting on the company's own Greenhouse / Lever / Ashby board, when there is one.
+    let target = targetForJob(job);
+    if (!target && resume) {
+      target = await findOnCompanyBoard(job, opts).catch((err) => {
+        log.warn(`job ${job.id}: couldn't look for ${job.company.name}'s job board: ${(err as Error).message.slice(0, 200)}`);
+        return null;
+      });
+    }
     const save = (data: Omit<Prisma.ApplicationUncheckedCreateInput, "jobId">) =>
       existing
         ? prisma.application.update({ where: { id: existing.id }, data })
         : prisma.application.create({ data: { ...data, jobId: job.id } });
+
+    // The same posting can reach us from several sources; one application per form.
+    if (target) {
+      const twin = await prisma.application.findFirst({
+        where: { status: "submitted", applyUrl: formUrl(target), jobId: { not: job.id } },
+        select: { jobId: true },
+      });
+      if (twin) {
+        log.info(`${job.company.name} — ${job.title}: already applied to this posting (job ${twin.jobId})`);
+        if (!opts.dryRun) await prisma.job.update({ where: { id: job.id }, data: { status: "applied" } });
+        continue;
+      }
+    }
 
     if (!target || !resume) {
       await save({ method: "manual", status: "prepared", resumeId: resume?.id, applyUrl: job.applyUrl ?? job.url, ats: null, error: resume ? null : "no tailored resume yet" });

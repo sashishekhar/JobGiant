@@ -65,6 +65,12 @@ async function fillGreenhouse(page: Page, a: FilledAnswer, resumePath: string) {
   const input = page.locator(`#${css(id)}`);
   if (a.kind === "select" || a.kind === "boolean") return pickFromCombobox(page, input, String(value));
   if (a.kind === "multiselect") {
+    // Usually a group of checkboxes: <fieldset id="question_123[]"> with one labelled box per option.
+    const boxes = page.locator(`fieldset[id="${css(a.key)}"]`);
+    if (await boxes.count()) {
+      for (const v of [value].flat()) await boxes.getByLabel(v, { exact: true }).check();
+      return;
+    }
     for (const v of [value].flat()) await pickFromCombobox(page, input, v);
     return;
   }

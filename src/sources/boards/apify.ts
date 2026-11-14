@@ -1,4 +1,5 @@
 import { loadSources } from "@/lib/config";
+import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { normalizeWorkplace } from "../ats/shared";
 import { htmlToText, parseDate, unique, withCountry } from "../text";
@@ -9,9 +10,11 @@ import type { RawJob } from "../types";
  * (configured in config/sources.yaml → apify.runs):
  *  - "India Jobs Feed" for Wellfound, Hirist, Internshala, Instahyre, CutShort
  *  - a LinkedIn jobs actor (LinkedIn blocks GitHub's servers for JobSpy)
- * Pay per row, so each run has a row cap and a schedule (every_days), and all
- * runs are skipped once the Apify account's monthly usage reaches the budget.
- * The account total is used because some boards bill through child actors.
+ * Pay per row, so each run has a row cap and a schedule (every_days, counted
+ * from the run's last success, so a late or skipped night just moves it to the
+ * next one), and all runs are skipped once the Apify account's monthly usage
+ * reaches the budget. The account total is used because some boards bill
+ * through child actors. One failing run doesn't stop the others.
  *
  * Env: APIFY_TOKEN. Without it this source is skipped.
  */
@@ -169,8 +172,29 @@ async function runActor(actor: string, input: object): Promise<unknown[]> {
   return (await res.json()) as unknown[];
 }
 
-/** Days since 1970, so "every N days" and keyword rotation are stable across runs. */
+/** Days since 1970, so keyword rotation is stable across runs. */
 const dayNumber = (now = new Date()) => Math.floor(now.getTime() / 86_400_000);
+
+// ---------- schedule: "every N days" counted from the last successful run ----------
+
+const LAST_RUNS_KEY = "apify_last_runs"; // Setting row: { [run name]: ISO time of its last success }
+const SLACK_HOURS = 12; // nightly runs start at different times; 1.5 days after the last one counts as 2
+
+/** True when the run hasn't succeeded within its every_days (or never has). */
+export function isDue(lastSuccess: string | undefined, everyDays: number, now: Date): boolean {
+  if (!lastSuccess) return true;
+  return now.getTime() - new Date(lastSuccess).getTime() >= everyDays * 86_400_000 - SLACK_HOURS * 3_600_000;
+}
+
+async function lastRuns(): Promise<Record<string, string>> {
+  const row = await prisma.setting.findUnique({ where: { key: LAST_RUNS_KEY } });
+  return (row?.value ?? {}) as Record<string, string>;
+}
+
+async function markSucceeded(name: string, at: Date): Promise<void> {
+  const value = { ...(await lastRuns()), [name]: at.toISOString() };
+  await prisma.setting.upsert({ where: { key: LAST_RUNS_KEY }, create: { key: LAST_RUNS_KEY, value }, update: { value } });
+}
 
 export async function fetchApify(): Promise<RawJob[]> {
   if (!process.env.APIFY_TOKEN) {
@@ -178,20 +202,30 @@ export async function fetchApify(): Promise<RawJob[]> {
     return [];
   }
   const { apify } = loadSources();
-  const today = dayNumber();
+  const now = new Date();
+  const last = await lastRuns();
   const jobs: RawJob[] = [];
+  const failed: string[] = [];
   for (const run of apify.runs) {
-    if (today % run.every_days !== 0) continue; // not this run's night
+    if (!isDue(last[run.name], run.every_days, now)) continue;
     const used = await monthlyUsageUsd();
     if (used >= apify.monthly_budget_usd) {
       log.warn(`monthly budget reached ($${used.toFixed(2)} of $${apify.monthly_budget_usd}); skipping ${run.name}`);
       break;
     }
-    const keyword = run.keywords?.[today % run.keywords.length];
-    const items = await runActor(run.actor, keyword ? { ...run.input, keyword } : run.input);
-    log.info(`${run.name}${keyword ? ` ("${keyword}")` : ""}: ${items.length} rows`);
-    jobs.push(...PARSERS[run.parser](items as never[]));
+    const keyword = run.keywords?.[dayNumber(now) % run.keywords.length];
+    try {
+      const items = await runActor(run.actor, keyword ? { ...run.input, keyword } : run.input);
+      jobs.push(...PARSERS[run.parser](items as never[]));
+      await markSucceeded(run.name, now);
+      log.info(`${run.name}${keyword ? ` ("${keyword}")` : ""}: ${items.length} rows`);
+    } catch (err) {
+      // Keep what the other runs found; this one is tried again next night.
+      failed.push(`${run.name}: ${(err as Error).message}`);
+      log.warn(`${run.name} failed, retried next night: ${(err as Error).message}`);
+    }
   }
-  log.info(`Apify usage this month: $${(await monthlyUsageUsd()).toFixed(2)} of $${apify.monthly_budget_usd}`);
+  log.info(`Apify usage this billing month: $${(await monthlyUsageUsd()).toFixed(2)} of $${apify.monthly_budget_usd}`);
+  if (failed.length && !jobs.length) throw new Error(failed.join("; ")); // nothing came back: report it as a source error
   return jobs;
 }

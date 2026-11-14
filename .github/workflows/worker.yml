@@ -2,7 +2,8 @@ name: worker
 
 on:
   schedule:
-    - cron: "0 17 * * *" # 17:00 UTC = 22:30 IST
+    # 17:07 UTC = 22:37 IST. Not on the hour: GitHub delays (or drops) scheduled runs most at :00.
+    - cron: "7 17 * * *"
   workflow_dispatch:
     inputs:
       command:

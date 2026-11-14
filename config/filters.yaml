@@ -113,4 +113,4 @@ outreach:
     hold_days: 5 # don't auto-submit before this; "Apply now" in the app skips the wait
 
 schedule:
-  nightly_time: "22:30"
+  nightly_time: "22:37" # IST; the actual schedule is the cron in .github/workflows/worker.yml

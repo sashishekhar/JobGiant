@@ -19,7 +19,7 @@ GitHub Actions (worker) ──► Neon Postgres (data) + Neon Object Storage (PD
 Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone)
 ```
 
-- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:30 IST: radar → fetch → rank → tailor → apply → outreach → digest. Any command can also be started by hand from the Actions tab.
+- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:37 IST (GitHub may start scheduled runs late): radar → fetch → rank → tailor → apply → outreach → digest. Any command can also be started by hand from the Actions tab.
 - **LLM:** Claude, called through the `claude` CLI in print mode with JSON-schema output. It runs on a Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` in CI), not a paid API key.
 - **Personal data** (profile, master resume) lives in the database (`Setting` table), never in the repo.
 

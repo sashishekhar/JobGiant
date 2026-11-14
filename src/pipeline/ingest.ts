@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { CompanySeed } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { mapLimit } from "@/sources/http";
+import { comparePostings } from "@/sources/match";
 import { companySlug } from "@/sources/text";
 import type { RawJob } from "@/sources/types";
 import { detectEngagement } from "./engagement";
@@ -121,15 +122,55 @@ export async function closeMissing(source: string, companyName: string, runStart
   return count;
 }
 
-/** Job boards only show recent postings, so a board job unseen for 3 weeks is treated as closed. */
-export async function closeStaleBoardJobs(sources: string[], now: Date): Promise<number> {
+const COMPANY_BOARDS = ["greenhouse", "lever", "ashby"];
+export const STALE_AFTER_DAYS = 21;
+
+/**
+ * Job sites (LinkedIn, Indeed, Naukri, remote boards ...) are only searched for
+ * recent postings, so we stop seeing a job a few days after it's posted and never
+ * learn when it closes. One unseen for 3 weeks is treated as closed; seeing it
+ * again re-opens it. (Company boards list every open posting: see closeMissing.)
+ */
+export async function closeStaleListings(now: Date): Promise<number> {
   const { count } = await prisma.job.updateMany({
     where: {
-      source: { in: sources },
-      lastSeen: { lt: new Date(now.getTime() - 21 * 86_400_000) },
+      source: { notIn: COMPANY_BOARDS },
+      lastSeen: { lt: new Date(now.getTime() - STALE_AFTER_DAYS * 86_400_000) },
       closedAt: null,
       status: { notIn: ["applied"] },
     },
+    data: { closedAt: now, status: "closed" },
+  });
+  return count;
+}
+
+/**
+ * A job-site copy of a posting the company has taken off its own board closes
+ * right away. Only when the board's version was seen (same title, description
+ * and place) and every such version is now closed.
+ */
+export async function closeCopiesOfClosedPostings(now: Date): Promise<number> {
+  const copies = await prisma.job.findMany({
+    where: {
+      source: { notIn: COMPANY_BOARDS },
+      closedAt: null,
+      status: { notIn: ["applied"] },
+      company: { atsType: { in: COMPANY_BOARDS }, atsToken: { not: null } },
+    },
+    select: { id: true, companyId: true, title: true, jdText: true, locationRaw: true },
+  });
+  if (!copies.length) return 0;
+  const originals = await prisma.job.findMany({
+    where: { companyId: { in: [...new Set(copies.map((c) => c.companyId))] }, source: { in: COMPANY_BOARDS } },
+    select: { companyId: true, title: true, jdText: true, locationRaw: true, closedAt: true },
+  });
+  const gone = copies.filter((copy) => {
+    const same = originals.filter((o) => o.companyId === copy.companyId && comparePostings(copy, o).same);
+    return same.length > 0 && same.every((o) => o.closedAt);
+  });
+  if (!gone.length) return 0;
+  const { count } = await prisma.job.updateMany({
+    where: { id: { in: gone.map((j) => j.id) } },
     data: { closedAt: now, status: "closed" },
   });
   return count;

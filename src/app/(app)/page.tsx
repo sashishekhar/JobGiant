@@ -1,3 +1,4 @@
+import { LIVE_KIT } from "@/apply/kits";
 import { prisma } from "@/lib/db";
 import { listWorkerRuns, WORKER_COMMANDS, type WorkerRun } from "@/lib/github";
 import { getAutomation, getProfile } from "@/lib/settings";
@@ -41,7 +42,7 @@ export default async function HomePage() {
 
   const [automation, kitsWaiting] = await Promise.all([
     getAutomation(),
-    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] } } }),
+    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] }, ...LIVE_KIT } }),
   ]);
   const profile = await getProfile().catch(() => null);
   const gaps = profile

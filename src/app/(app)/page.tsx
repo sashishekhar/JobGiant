@@ -1,4 +1,5 @@
-import { LIVE_KIT } from "@/apply/kits";
+import { LIVE_KIT, ON_YOUR_LIST } from "@/apply/kits";
+import { emailsText, funnelText, weekStats } from "@/notify/weekly";
 import { prisma } from "@/lib/db";
 import { listWorkerRuns, WORKER_COMMANDS, type WorkerRun } from "@/lib/github";
 import { getAutomation, getProfile } from "@/lib/settings";
@@ -25,11 +26,12 @@ function runBadge(run: WorkerRun) {
 const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
 export default async function HomePage() {
-  const [shortlisted, jobs, applications, baseResume] = await Promise.all([
-    prisma.job.count({ where: { status: { in: ["shortlisted", "tailored"] }, closedAt: null } }),
+  const [shortlisted, jobs, applications, baseResume, week] = await Promise.all([
+    prisma.job.count({ where: { status: { in: ON_YOUR_LIST }, closedAt: null } }),
     prisma.job.count({ where: { closedAt: null } }),
-    prisma.application.count(),
+    prisma.application.count({ where: { status: "submitted" } }),
     prisma.resume.findFirst({ where: { jobId: null }, orderBy: { createdAt: "desc" } }),
+    weekStats(),
   ]);
 
   let runs: WorkerRun[] = [];
@@ -60,7 +62,7 @@ export default async function HomePage() {
           [
             ["Shortlisted", shortlisted, "/shortlist"],
             ["Open jobs", jobs, "/jobs"],
-            ["Applied", applications, "/jobs"],
+            ["Applied", applications, "/jobs?status=applied"],
           ] as const
         ).map(([label, n, href]) => (
           <a key={label} href={href} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-center hover:border-slate-600">
@@ -69,6 +71,11 @@ export default async function HomePage() {
           </a>
         ))}
       </div>
+
+      <Card title="Last 7 days">
+        <p className="text-sm text-slate-200">{funnelText(week)}</p>
+        <p className="mt-1 text-xs text-slate-400">Emails: {emailsText(week)}</p>
+      </Card>
 
       {kitsWaiting > 0 && (
         <a href="/shortlist" className="block rounded-xl border border-amber-800 bg-amber-950/50 px-4 py-3 text-sm text-amber-200">

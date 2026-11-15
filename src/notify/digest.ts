@@ -5,6 +5,7 @@ import type { OutreachStats } from "@/outreach/run";
 import type { SourceStats } from "@/pipeline/fetch";
 import type { RankStats } from "@/rank";
 import { escapeHtml, sendTelegram, telegramConfigured } from "./telegram";
+import { emailsText, funnelText, weekStats } from "./weekly";
 
 /**
  * The nightly Telegram message: what's new on the shortlist, good fits with
@@ -41,7 +42,7 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
       include,
     }),
     prisma.job.count({ where: { closedAt: null } }),
-    prisma.application.count(),
+    prisma.application.count({ where: { status: "submitted" } }),
     prisma.budget.findUnique({ where: { month } }),
     prisma.outreach.groupBy({ by: ["status", "needsReview"], where: { kind: "initial" }, _count: true }),
     prisma.outreach.findMany({ where: { status: "replied", repliedAt: { gte: since } }, include: { person: { include: { company: { select: { name: true } } } } } }),
@@ -50,6 +51,8 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
 
   const lines: string[] = ["<b>JobGiant — nightly digest</b>"];
   lines.push(`Shortlisted: <b>${shortlist.length}</b> · open jobs: ${openJobs} · applied: ${applied}`);
+  const week = await weekStats();
+  lines.push(`<b>Last 7 days</b>: ${funnelText(week)}`, `Emails: ${emailsText(week)}`);
 
   if (shortlist.length) {
     lines.push("", fresh.length ? `<b>New on the shortlist (${fresh.length})</b>` : "<b>Shortlist</b>");

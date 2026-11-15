@@ -18,6 +18,7 @@ const SKIP_REASON: Record<string, string> = {
   graduation_year: "for another graduating batch",
   duplicate: "duplicate",
   blocked_company: "company ignored",
+  agency: "recruitment agency or consultancy",
 };
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {

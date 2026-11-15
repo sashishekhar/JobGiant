@@ -47,11 +47,15 @@ function numberAt(raw: string, suffix: string | undefined): number {
  */
 export function parseSalaryText(text: string | null | undefined): Money | undefined {
   if (!text) return undefined;
-  const t = text.replace(/\s+/g, " ");
+  // How often payroll runs ("paid semi-monthly", "bi-weekly") isn't the period the amount is for.
+  const t = text
+    .replace(/\s+/g, " ")
+    .replace(/\b(paid\s+)?(semi-?monthly|bi-?weekly|fortnightly|twice a month)\b/gi, " ")
+    .replace(/\bpaid\s+(monthly|weekly)\b/gi, " ");
   if (/\bunpaid\b/i.test(t)) return { min: 0, max: 0, currency: "INR", period: "month" };
 
   const NUM = String.raw`(\d[\d,]*(?:\.\d+)?)\s*(k|l|lakhs?|lacs?|lpa|cr|crores?|m|mn)?\b`;
-  const range = new RegExp(`${NUM}\\s*(?:-|–|—|to)\\s*(?:[^\\d\\s]{0,4}\\s*)?${NUM}`, "i").exec(t);
+  const range = new RegExp(`${NUM}\\s*(?:-|–|—|to|and)\\s*(?:[^\\d\\s]{0,4}\\s*)?${NUM}`, "i").exec(t);
   const single = range ? null : new RegExp(NUM, "i").exec(t);
   if (!range && !single) return undefined;
 
@@ -76,6 +80,11 @@ export function parseSalaryText(text: string | null | undefined): Money | undefi
 
   // Need at least a currency or a period to trust a bare number as pay
   if (!currency && !period) return undefined;
+  // Amounts no one earns per month / per hour are annual figures with a misleading word nearby.
+  if (currency && currency !== "INR") {
+    if (period === "month" && max >= 50_000) period = "year";
+    if (period === "hour" && max >= 2_000) period = "year";
+  }
   return { min, max, currency, period, ctc: /\bctc\b/i.test(t) };
 }
 

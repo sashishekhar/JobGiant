@@ -27,7 +27,14 @@ describe("parseSalaryText", () => {
     ["$50/hr", { min: 50, max: 50, currency: "USD", period: "hour" }],
     ["€60,000 per year", { min: 60_000, max: 60_000, currency: "EUR", period: "year" }],
     ["25 LPA CTC", { min: 2_500_000, max: 2_500_000, currency: "INR", period: "year" }],
+    // "between X and Y", and payroll frequency isn't the pay period
+    [
+      "base salary for this position will be between $135,000 and $155,000 annually (paid semi-monthly)",
+      { min: 135_000, max: 155_000, currency: "USD", period: "year" },
+    ],
+    ["$95,000 per month", { min: 95_000, max: 95_000, currency: "USD", period: "year" }], // no one earns that monthly
   ];
+  it("doesn't read 'paid monthly' as a monthly amount", () => assert.notEqual(parseSalaryText("$90,000 - $110,000, paid monthly")?.period, "month"));
   for (const [text, want] of cases) {
     it(text, () => {
       const got = parseSalaryText(text);

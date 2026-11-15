@@ -30,7 +30,9 @@ import type { FilledAnswer } from "./types";
  * we can't fill · every required question answered with nothing awaiting your
  * approval · under the daily cap and the per-company cap · no CAPTCHA challenge ·
  * not waiting for a referral (big companies: a few days after the referral ask,
- * unless you started this one job by hand with "Apply now").
+ * unless you started this one job by hand with "Apply now") · pay listed above the
+ * floor or vouched for by the company's tier (jobs without listed pay can be on the
+ * shortlist, but only "Apply now" submits them).
  */
 
 const log = logger("apply");
@@ -195,6 +197,9 @@ export async function runApply(opts: { jobId?: number; dryRun?: boolean } = {}):
         ...spec.manualReasons,
         ...(waiting.length ? [`${waiting.length} answer(s) need you`] : []),
         ...(!automation.autoApply ? ["auto-apply is off"] : []),
+        // The pay floor is hard: only a listed or vouched-for pay is applied to on your behalf
+        // ("Apply now" on one job is you deciding, so it goes ahead).
+        ...(!opts.jobId && job.salaryStatus !== "confirmed_pass" && job.salaryStatus !== "likely_pass" ? ["pay not confirmed"] : []),
         ...(referralWait ? [referralWait] : []),
         ...(opts.dryRun ? ["dry run"] : []),
       ];

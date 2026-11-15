@@ -9,11 +9,33 @@ import type { RawJob } from "@/sources/types";
 
 export type DropReason = "title" | "experience" | "blocked_company" | "agency" | "location" | "stale";
 
+// ---------- recruitment agencies ----------
+
+export interface AgencyRules {
+  names: RegExp | null; // company names (config: blocklist.agency_names)
+  phrases: RegExp | null; // whole phrases in the description (config: blocklist.agency_phrases)
+}
+
+export function agencyRules(companies: Companies): AgencyRules {
+  const names = companies.blocklist.agency_names;
+  // Whole words only: "for our client" is an agency, "for our clients" is any company.
+  const phrases = companies.blocklist.agency_phrases.map((p) => escapeRegex(p.trim()).replace(/\s+/g, "\\s+"));
+  return {
+    names: names.length ? new RegExp(names.map((p) => `(?:${p})`).join("|"), "i") : null,
+    phrases: phrases.length ? new RegExp(`(?<![a-z])(?:${phrases.join("|")})(?![a-z])`, "i") : null,
+  };
+}
+
+/** A recruitment agency, staffing firm or consultancy, by its name or by "our client ..." wording. */
+export function looksLikeAgency(companyName: string, jdText: string, rules: AgencyRules): boolean {
+  return Boolean(rules.names?.test(companyName.trim()) || rules.phrases?.test(jdText));
+}
+
 export interface PrefilterRules {
   include: RegExp[];
   exclude: RegExp[];
   blockedCompany: RegExp | null;
-  agencyPhrases: string[];
+  agency: AgencyRules;
   maxAgeDays: number;
   maxRequiredYoe: number;
 }
@@ -29,7 +51,7 @@ export function buildRules(filters: Filters, companies: Companies): PrefilterRul
     include: filters.roles.include_titles.map((p) => new RegExp(p, "i")),
     exclude: exclude.map((p) => new RegExp(p, "i")),
     blockedCompany: blocked.length ? new RegExp(`(^|[^a-z])(${blocked.join("|")})([^a-z]|$)`, "i") : null,
-    agencyPhrases: companies.blocklist.agency_phrases.map((p) => p.toLowerCase()),
+    agency: agencyRules(companies),
     // Ranking prefers fresh jobs; storage keeps a wider window so nothing open is lost.
     maxAgeDays: Math.max(30, filters.freshness_days * 2),
     maxRequiredYoe: filters.roles.stretch_required_yoe,
@@ -76,8 +98,7 @@ export function prefilter(job: RawJob, rules: PrefilterRules, now = new Date()):
   if (!rules.include.some((r) => r.test(job.title)) || rules.exclude.some((r) => r.test(job.title))) return "title";
   if (experienceTooHigh(job, rules.maxRequiredYoe)) return "experience";
   if (rules.blockedCompany?.test(job.company.name)) return "blocked_company";
-  const jd = job.jdText.toLowerCase();
-  if (rules.agencyPhrases.some((p) => jd.includes(p))) return "agency";
+  if (looksLikeAgency(job.company.name, job.jdText, rules.agency)) return "agency";
   // A company's own ATS board only lists open roles, however old; age matters for aggregator boards.
   const fromAts = Boolean(job.company.atsType);
   if (!fromAts && job.postedAt && now.getTime() - job.postedAt.getTime() > rules.maxAgeDays * 86_400_000) return "stale";

@@ -73,6 +73,7 @@ const FiltersSchema = z.object({
   fit: z.object({
     min_fit_for_auto_apply: z.number().min(1).max(10),
     min_fit_t1: z.number().min(1).max(10),
+    unlisted_pay_min_fit: z.number().min(0).max(10).default(0), // 0 = jobs without listed pay never reach the shortlist
     weights: z.record(z.string(), z.number()),
   }),
   ranking: z.object({
@@ -135,6 +136,7 @@ const CompaniesSchema = z.object({
   pay_tiers: z.object({ T1: NameList, T2: NameList, T3: NameList }).default({ T1: [], T2: [], T3: [] }),
   blocklist: z.object({
     service_companies: z.array(z.string()),
+    agency_names: z.array(z.string()).default([]), // regexes on the company name
     agency_phrases: z.array(z.string()),
   }),
 });

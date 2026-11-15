@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { getMasterResume, getProfile } from "@/lib/settings";
 import { verifiedSkills } from "@/resume/master";
+import { agencyRules, looksLikeAgency, type AgencyRules } from "@/pipeline/prefilter";
 import { mapLimit } from "@/sources/http";
 import { loadInrRates, type InrRates } from "./fx";
 import { classifyLocation, type Tier } from "./location";
@@ -51,8 +52,13 @@ const TIER_FACTOR: Record<string, number> = { A: 1, B: 0.6, C: 0.5, D: 0.4 };
 const SALARY_FACTOR: Record<string, number> = { confirmed_pass: 1, likely_pass: 0.7, unknown: 0.3, unlikely: 0.1, fail: 0 };
 const COMPANY_FACTOR: Record<string, number> = { T1: 1, T2: 0.8 };
 
+// Pay quoted only for hires in another country ("For a US-based hire, base salary is ...")
+// says nothing about what an India hire gets.
+const FOREIGN_PAY =
+  /\b(us|u\.s\.|usa|uk|eu|canada)[- ]based (hire|candidate|employee|applicant)s?\b|\bfor (a |an )?(us|u\.s\.|usa|united states)\b|\b(in|within) the (us|u\.s\.|usa|united states)\b|\b(us|u\.s\.) (hires|candidates|applicants|employees)\b|\b(california|colorado|new york|washington state|san francisco|seattle)\b/i;
+
 /** Pay as stated by the source, else parsed from the salary text, else from a pay line in the description. */
-function moneyOf(job: JobRow): Money | undefined {
+function moneyOf(job: JobRow, tier: Tier | null): Money | undefined {
   let money: Money | undefined;
   if (job.salaryMin || job.salaryMax) {
     money = {
@@ -65,9 +71,10 @@ function moneyOf(job: JobRow): Money | undefined {
   } else {
     money = parseSalaryText(job.salaryRaw);
     if (!money) {
+      const forIndia = tier === "A" || tier === "B" || tier === "C";
       const payLine = job.jdText
         .split("\n")
-        .find((l) => /\b(salary|compensation|ctc|stipend|pay range|base pay|lpa)\b/i.test(l) && /\d/.test(l));
+        .find((l) => /\b(salary|compensation|ctc|stipend|pay range|base pay|lpa)\b/i.test(l) && /\d/.test(l) && !(forIndia && FOREIGN_PAY.test(l)));
       money = parseSalaryText(payLine);
     }
   }
@@ -102,12 +109,20 @@ interface Ctx {
   mySkills: Set<string>;
   gradYear: number;
   now: Date;
+  agency: AgencyRules;
+}
+
+/** Out whatever else is true: a company you blocked, or a recruitment agency / consultancy. */
+function companyBlock(job: JobRow, ctx: Ctx): string | null {
+  if (job.company.blocked) return "blocked_company";
+  if (looksLikeAgency(job.company.name, job.jdText, ctx.agency)) return "agency";
+  return null;
 }
 
 function assess(job: JobRow, ctx: Ctx, duplicate: boolean): Assessment {
   const { f, floors, rates, mySkills, gradYear, now } = ctx;
   const tier = classifyLocation(job);
-  const money = moneyOf(job);
+  const money = moneyOf(job, tier);
   // Unclear location gets the remote floor for now so the review gets to look; it re-judges the pay.
   const salary = judgeSalary(money, { engagement: job.engagement, payTier: job.company.payTier, floors, rates, remote: tier === "A" || tier === null });
   const yoeMin = job.yoeMin ?? yearsRequired(job.jdText);
@@ -131,7 +146,7 @@ function assess(job: JobRow, ctx: Ctx, duplicate: boolean): Assessment {
       (w.salary ?? 0) * (SALARY_FACTOR[salary.status] ?? 0) +
       (w.company ?? 0) * (COMPANY_FACTOR[job.company.payTier ?? ""] ?? 0.4) +
       (w.freshness ?? 0) * freshness(job, now));
-  const eligibility = job.company.blocked ? "blocked_company" : eligibilityOf(base, job.company.payTier, f); // you ignored the company
+  const eligibility = companyBlock(job, ctx) ?? eligibilityOf(base, job.company.payTier, f);
   return { ...base, eligibility, prescore: Math.round(prescore * 10) / 10 };
 }
 
@@ -167,7 +182,7 @@ function applyReview(a: Assessment, r: Review, job: JobRow, ctx: Ctx): Assessmen
       else if (estimate < floor * 0.6) next.salary.status = "unlikely";
     }
   }
-  return { ...next, eligibility: job.company.blocked ? "blocked_company" : eligibilityOf(next, job.company.payTier, f) };
+  return { ...next, eligibility: companyBlock(job, ctx) ?? eligibilityOf(next, job.company.payTier, f) };
 }
 
 // Company boards are the canonical copy of a posting (direct apply link, complete description).
@@ -233,9 +248,10 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
     maxRangeSpread: f.salary.max_range_spread,
   };
   const gradYear = Number(profile.answers.graduation_year ?? profile.education.graduation?.slice(0, 4) ?? now.getFullYear());
-  const ctx: Ctx = { f, floors, rates, mySkills: canonicalSkills(verifiedSkills(master)), gradYear, now };
+  const companies = loadCompanies();
+  const ctx: Ctx = { f, floors, rates, mySkills: canonicalSkills(verifiedSkills(master)), gradYear, now, agency: agencyRules(companies) };
 
-  const tierChanges = await syncPayTiers(loadCompanies().pay_tiers, { dryRun });
+  const tierChanges = await syncPayTiers(companies.pay_tiers, { dryRun });
   if (tierChanges.size) log.info(`pay tiers set on ${tierChanges.size} companies from companies.yaml`);
 
   const jobs = await prisma.job.findMany({
@@ -300,7 +316,11 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
     // A stretch is still worth a shot at a T1 company.
     const minFit = job.company.payTier === "T1" ? Math.min(f.fit.min_fit_t1, f.fit.min_fit_for_auto_apply) : f.fit.min_fit_for_auto_apply;
     const fitOk = review ? review.fit >= minFit && review.verdict !== "skip" : false;
-    const shortlisted = salaryOk && fitOk;
+    // Pay not listed (and not estimated well below the floor) but a strong fit: on the list for you
+    // to judge; applying never happens automatically (see apply/run.ts).
+    const unlistedOk =
+      f.fit.unlisted_pay_min_fit > 0 && a.eligibility === "ok" && a.salary.status === "unknown" && review !== undefined && review.fit >= f.fit.unlisted_pay_min_fit && review.verdict !== "skip";
+    const shortlisted = (salaryOk && fitOk) || unlistedOk;
     // A job that already has a tailored resume stays (or goes back to) "tailored", ready to apply.
     const status =
       a.eligibility !== "ok" && a.eligibility !== "location_unclear" ? "skipped" : !shortlisted ? "new" : job._count.resumes ? "tailored" : "shortlisted";

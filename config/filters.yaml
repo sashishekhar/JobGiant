@@ -71,6 +71,10 @@ freshness_days: 14
 fit:
   min_fit_for_auto_apply: 7 # Claude fit score (1-10) needed to be shortlisted
   min_fit_t1: 6 # ...or this at a T1 company (a stretch there is still worth a shot)
+  # Jobs that don't list pay join the shortlist at this fit or above, marked "pay unconfirmed":
+  # you get a tailored resume and decide; they're never submitted automatically.
+  # Not when Claude estimates the pay well below the floor. 0 = off.
+  unlisted_pay_min_fit: 8
   # Rule-based pre-score (0-100) that decides which jobs Claude reviews first
   weights:
     skills: 0.30 # share of the job's technologies you have

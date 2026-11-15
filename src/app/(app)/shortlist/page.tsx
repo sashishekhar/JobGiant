@@ -100,6 +100,9 @@ function JobCard({ job }: { job: JobWithCompany }) {
         {job.engagement === "contractor" && <Badge tone="amber">Contract</Badge>}
         {job.company.payTier && job.company.payTier !== "T3" && <Badge>{job.company.payTier}</Badge>}
         <Badge tone={job.salaryStatus === "confirmed_pass" ? "green" : "slate"}>{job.salaryEvidence ?? "salary unknown"}</Badge>
+        {job.status !== "new" && job.salaryStatus !== "confirmed_pass" && job.salaryStatus !== "likely_pass" && (
+          <Badge tone="amber">Pay unconfirmed: never sent automatically</Badge>
+        )}
       </div>
 
       <div className="mt-1 text-xs text-slate-500">{job.locationRaw}</div>

@@ -82,6 +82,20 @@ describe("other drops", () => {
     assert.equal(prefilter(job({ jdText: "We are hiring on behalf of our client, a fintech." }), rules), "agency"));
   it("keeps product companies that mention clients", () =>
     assert.equal(prefilter(job({ jdText: "Our clients include Fortune 500 banks." }), rules), null));
+  it("drops agencies by name", () => {
+    for (const name of ["HuntingCube", "TalentRabbit", "PradeepIT Consulting Services Pvt Ltd", "MediNex Workforce", "Viraaj HR Solutions Private Limited", "TAJ PLACEMENT SERVICES", "MaSotech Recruitment (RPO)", "Agno Talents", "Manpowergroup Services India"])
+      assert.equal(prefilter(job({ company: { name } }), rules), "agency", name);
+  });
+  it("keeps product companies with agency-like words in their name", () => {
+    for (const name of ["Recruiterflow", "Keka HR", "Talentica Software", "Peoplebox", "Hiration"])
+      assert.equal(prefilter(job({ company: { name } }), rules), null, name);
+  });
+  it("drops 'hiring for a leading ...' and keeps a company's own 'on behalf of' wording", () => {
+    assert.equal(prefilter(job({ jdText: "We are hiring for a leading fintech in Bengaluru." }), rules), "agency");
+    assert.equal(prefilter(job({ jdText: "Our client is a Series B SaaS startup." }), rules), "agency");
+    assert.equal(prefilter(job({ jdText: "PayPal collects this data on behalf of its subsidiaries." }), rules), null);
+    assert.equal(prefilter(job({ jdText: "We help solve problems for our clients across 40 countries." }), rules), null);
+  });
   it("drops stale aggregator postings", () => assert.equal(prefilter(job({ postedAt: new Date(Date.now() - 90 * 86_400_000) }), rules), "stale"));
   it("keeps old postings still listed on a company's ATS board", () =>
     assert.equal(

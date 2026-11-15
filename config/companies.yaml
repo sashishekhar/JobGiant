@@ -211,13 +211,41 @@ blocklist:
     - Thoughtworks
     - Infogain
     - Sopra Steria
-  # Postings from staffing agencies / recruiters hiring "for a client"
+  # Recruitment agencies, staffing firms and consultancies, by company name
+  # (case-insensitive regexes; keep them specific: "Recruiterflow" and "Keka HR" are product companies)
+  agency_names:
+    - \brecruit(ment|ers?|ing)\b
+    - \bstaffing\b
+    - \bplacements?\b
+    - \bmanpower
+    - \bconsultan(cy|ts)\b
+    - \bconsulting\b
+    - \bworkforce\b
+    - \bhead ?hunt
+    - \brpo\b
+    - \bhr (solutions?|services|consultancy|consultants|plus|pro)\b
+    - \btalent (solutions|partners|acquisition|to job|journey|stream|sam)\b
+    - \btalents\b
+    - ^talentstream$
+    - ^(huntingcube|talentrabbit|swiftcruit|jobgether|wing assistant)\b
+  # Postings from staffing agencies / recruiters hiring "for a client" (matched anywhere in the description)
   agency_phrases:
     - on behalf of our client
+    - on behalf of a client
+    - on behalf of one of
     - for one of our clients
-    - our client is a
-    - our client is looking
+    - our client is
+    - our client, a
+    - our client's
+    - for our client
     - hiring for our client
+    - the client is a
+    - client of ours
+    - hiring for a leading
+    - hiring for one of
+    - for one of the leading
+    - for one of the top
+    - for a reputed
     - staffing agency
     - staffing firm
     - recruitment agency

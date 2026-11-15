@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { CompanySeed } from "@/lib/config";
+import { CAREER_SITE_TYPES, type CompanySeed } from "@/lib/config";
 import { prisma } from "@/lib/db";
 import { mapLimit } from "@/sources/http";
 import { comparePostings } from "@/sources/match";
@@ -122,7 +122,8 @@ export async function closeMissing(source: string, companyName: string, runStart
   return count;
 }
 
-const COMPANY_BOARDS = ["greenhouse", "lever", "ashby"];
+// The company's own listings (ATS boards and careers sites): postings close when they leave the listing.
+export const COMPANY_BOARDS = ["greenhouse", "lever", "ashby", ...CAREER_SITE_TYPES];
 export const STALE_AFTER_DAYS = 21;
 
 /**
@@ -155,7 +156,7 @@ export async function closeCopiesOfClosedPostings(now: Date): Promise<number> {
       source: { notIn: COMPANY_BOARDS },
       closedAt: null,
       status: { notIn: ["applied"] },
-      company: { atsType: { in: COMPANY_BOARDS }, atsToken: { not: null } },
+      company: { jobs: { some: { source: { in: COMPANY_BOARDS } } } }, // we read this company's own listing
     },
     select: { id: true, companyId: true, title: true, jdText: true, locationRaw: true },
   });

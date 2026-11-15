@@ -1,4 +1,4 @@
-import type { Companies, Filters } from "@/lib/config";
+import { CAREER_SITE_TYPES, type Companies, type Filters } from "@/lib/config";
 import type { RawJob } from "@/sources/types";
 
 /**
@@ -99,9 +99,9 @@ export function prefilter(job: RawJob, rules: PrefilterRules, now = new Date()):
   if (experienceTooHigh(job, rules.maxRequiredYoe)) return "experience";
   if (rules.blockedCompany?.test(job.company.name)) return "blocked_company";
   if (looksLikeAgency(job.company.name, job.jdText, rules.agency)) return "agency";
-  // A company's own ATS board only lists open roles, however old; age matters for aggregator boards.
-  const fromAts = Boolean(job.company.atsType);
-  if (!fromAts && job.postedAt && now.getTime() - job.postedAt.getTime() > rules.maxAgeDays * 86_400_000) return "stale";
+  // A company's own board or careers site only lists open roles, however old; age matters for aggregators.
+  const fromCompany = Boolean(job.company.atsType) || (CAREER_SITE_TYPES as readonly string[]).includes(job.source);
+  if (!fromCompany && job.postedAt && now.getTime() - job.postedAt.getTime() > rules.maxAgeDays * 86_400_000) return "stale";
   if (!locationLooksOk(job)) return "location";
   return null;
 }

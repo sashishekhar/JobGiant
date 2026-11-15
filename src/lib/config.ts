@@ -78,6 +78,7 @@ const FiltersSchema = z.object({
   }),
   ranking: z.object({
     reviews_per_night: z.number().int().min(0),
+    reviews_per_company: z.number().int().min(1).default(5),
     review_batch_size: z.number().int().min(1).max(10),
     review_model: z.enum(["sonnet", "opus", "haiku"]),
   }),
@@ -152,7 +153,19 @@ const ApifyRunSchema = z.object({
   input: z.record(z.string(), z.unknown()),
 });
 
+export const CAREER_SITE_TYPES = ["workday", "amazon", "google", "atlassian"] as const;
+
+const CareerSiteSchema = z
+  .object({
+    company: z.string().min(1), // as named in companies.yaml pay_tiers
+    type: z.enum(CAREER_SITE_TYPES),
+    url: z.url().optional(), // workday: the careers site, e.g. https://paypal.wd1.myworkdayjobs.com/jobs
+    searches: z.array(z.string().min(2)).optional(), // default: software engineer / developer searches
+  })
+  .refine((s) => s.type !== "workday" || s.url, { message: "workday sites need a url" });
+
 const SourcesSchema = z.object({
+  careers: z.array(CareerSiteSchema).default([]),
   radar: z.object({
     enrich_per_night: z.number().int().min(0),
     yc: z.boolean(),
@@ -184,6 +197,7 @@ const SourcesSchema = z.object({
 
 export type Profile = z.infer<typeof ProfileSchema>;
 export type Sources = z.infer<typeof SourcesSchema>;
+export type CareerSite = z.infer<typeof CareerSiteSchema>;
 export type Filters = z.infer<typeof FiltersSchema>;
 export type Companies = z.infer<typeof CompaniesSchema>;
 export type CompanySeed = z.infer<typeof CompanySeedSchema>;

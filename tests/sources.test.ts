@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { parseAshby } from "@/sources/ats/ashby";
+import { parseAmazon } from "@/sources/careers/amazon";
+import { parseAtlassian } from "@/sources/careers/atlassian";
+import { googleData, parseGoogle } from "@/sources/careers/google";
+import { parseWorkdayJob, workdayApi } from "@/sources/careers/workday";
 import { isDue, parseFeed, parseLinkedIn } from "@/sources/boards/apify";
 import { parseGreenhouse } from "@/sources/ats/greenhouse";
 import { parseLever } from "@/sources/ats/lever";
@@ -142,4 +146,52 @@ describe("apify schedule", () => {
   });
   it("catches up after a skipped night instead of waiting another full cycle", () =>
     assert.equal(isDue("2026-11-06T22:00:00Z", 3, at("2026-11-10T00:39:00Z")), true));
+});
+
+describe("careers sites", () => {
+  it("workday: reads a posting with its full description", () => {
+    const j = parseWorkdayJob(json("workday-job.json"), "PayPal", "paypal");
+    assert.equal(j.source, "workday");
+    assert.match(j.sourceJobId, /^paypal:/);
+    assert.match(j.locationRaw, /India/);
+    assert.ok(j.jdText.length > 500);
+    assert.ok(j.postedAt);
+    assert.match(j.url, /^https:\/\//);
+  });
+  it("workday: finds the API from the careers site address", () => {
+    assert.equal(workdayApi("https://paypal.wd1.myworkdayjobs.com/jobs"), "https://paypal.wd1.myworkdayjobs.com/wday/cxs/paypal/jobs");
+    assert.equal(
+      workdayApi("https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"),
+      "https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite",
+    );
+  });
+  it("amazon: India postings with qualifications in the description", () => {
+    const jobs = parseAmazon(json("amazon.json"));
+    assert.equal(jobs.length, 2);
+    for (const j of jobs) {
+      assert.match(j.locationRaw, /India/);
+      assert.match(j.url, /^https:\/\/www\.amazon\.jobs\/en\/jobs\/\d+/);
+      assert.match(j.jdText, /Basic qualifications/);
+      assert.ok(j.postedAt);
+    }
+  });
+  it("google: reads the jobs embedded in the results page", () => {
+    const data = googleData(fixture("google-results.html"));
+    const jobs = parseGoogle(data.jobs, "Google");
+    assert.equal(jobs.length, 2);
+    for (const j of jobs) {
+      assert.ok(j.title);
+      assert.match(j.locationRaw, /India/);
+      assert.match(j.url, /\/jobs\/results\/\d+$/);
+      assert.match(j.jdText, /Qualifications/);
+      assert.ok(j.postedAt && j.postedAt.getFullYear() > 2020);
+    }
+  });
+  it("google: a changed page is an error, not an empty result", () => assert.throws(() => googleData("<html></html>")));
+  it("atlassian: every listing, India ones marked as India", () => {
+    const jobs = parseAtlassian(json("atlassian.json"));
+    assert.equal(jobs.length, 3);
+    assert.equal(jobs.filter((j) => /India/.test(j.locationRaw)).length, 2);
+    assert.ok(jobs.every((j) => j.jdText.length > 200 && j.postedAt));
+  });
 });

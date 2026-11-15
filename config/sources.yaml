@@ -86,3 +86,21 @@ radar:
   enrich_per_night: 40 # companies whose website / job board is looked up per night
   yc: true # YC companies hiring in India or fully remote
   hn: true # Hacker News "Who is hiring?" posts open to India / worldwide remote
+
+# careers: big companies' own careers sites (they don't use Greenhouse / Lever / Ashby).
+# Free, read nightly, India roles only. Applying there needs an account on the
+# company's site, so these jobs get a tailored resume and an apply kit, not auto-apply.
+# Postings that leave a site close the next night. Company names match pay_tiers in
+# companies.yaml. Optional per site: searches (default: software engineer / developer).
+#   workday:   any company on Workday; url = its careers site (…myworkdayjobs.com/<site>)
+#   amazon / google / atlassian: their own sites (Google: early-career and intern levels)
+careers:
+  - { company: Google, type: google }
+  - { company: Amazon, type: amazon }
+  - { company: Atlassian, type: atlassian }
+  - { company: Salesforce, type: workday, url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site" }
+  - { company: NVIDIA, type: workday, url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite" }
+  - { company: Adobe, type: workday, url: "https://adobe.wd5.myworkdayjobs.com/external_experienced" }
+  - { company: PayPal, type: workday, url: "https://paypal.wd1.myworkdayjobs.com/jobs" }
+  - { company: Workday, type: workday, url: "https://workday.wd5.myworkdayjobs.com/Workday" }
+  - { company: Broadcom, type: workday, url: "https://broadcom.wd1.myworkdayjobs.com/External_Career" }

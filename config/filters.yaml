@@ -56,6 +56,7 @@ roles:
     - \b(sde|swe)[- ]?(3|4)\b
     - \b(engineer|developer)[- ]?(3|4|5)\b
     - \b(l[4-9]|ic[3-9])\b # level codes like L5, IC3
+    - \b(smts|lmts|pmts)\b # Salesforce senior / lead / principal member of technical staff
     - \bsdet\b
     - \bin test\b # test-automation roles
 
@@ -86,6 +87,7 @@ fit:
 
 ranking:
   reviews_per_night: 25 # Claude reviews the best-scoring jobs it hasn't seen yet
+  reviews_per_company: 5 # ...at most this many per company per night (big careers sites list hundreds)
   review_batch_size: 5 # jobs per Claude call
   review_model: sonnet
 

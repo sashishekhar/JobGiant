@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { getMasterResume, getProfile } from "@/lib/settings";
 import { verifiedSkills } from "@/resume/master";
+import { COMPANY_BOARDS } from "@/pipeline/ingest";
 import { agencyRules, looksLikeAgency, type AgencyRules } from "@/pipeline/prefilter";
 import { mapLimit } from "@/sources/http";
 import { loadInrRates, type InrRates } from "./fx";
@@ -185,8 +186,8 @@ function applyReview(a: Assessment, r: Review, job: JobRow, ctx: Ctx): Assessmen
   return { ...next, eligibility: companyBlock(job, ctx) ?? eligibilityOf(next, job.company.payTier, f) };
 }
 
-// Company boards are the canonical copy of a posting (direct apply link, complete description).
-const SOURCE_PRIORITY: Record<string, number> = { greenhouse: 0, lever: 0, ashby: 0 };
+// The company's own listing (ATS board or careers site) is the canonical copy of a posting.
+const SOURCE_PRIORITY: Record<string, number> = Object.fromEntries(COMPANY_BOARDS.map((s) => [s, 0]));
 
 /**
  * The same posting often arrives from several sources (LinkedIn + Indeed +
@@ -270,6 +271,7 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
     if (parsed?.success) stored.set(j.id, parsed.data);
   }
 
+  const perCompany = new Map<number, number>();
   const candidates = jobs
     .filter((j) => !stored.has(j.id))
     .filter((j) => ["ok", "location_unclear", "office_role_company", "office_role_pay"].includes(assessed.get(j.id)!.eligibility))
@@ -279,6 +281,12 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
       const ay = assessed.get(y.id)!;
       const pass = (a: Assessment) => (a.salary.status === "confirmed_pass" || a.salary.status === "likely_pass" ? 1 : 0);
       return pass(ay) - pass(ax) || ay.prescore - ax.prescore;
+    })
+    // A few per company per night, so one big careers site (Amazon lists ~170) doesn't crowd out the rest.
+    .filter((j) => {
+      const n = (perCompany.get(j.companyId) ?? 0) + 1;
+      perCompany.set(j.companyId, n);
+      return n <= f.ranking.reviews_per_company;
     })
     .slice(0, f.ranking.reviews_per_night);
 

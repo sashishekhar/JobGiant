@@ -2,7 +2,7 @@
 
 Personal job-hunting automation that runs in the cloud. Every night it:
 
-1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), remote job boards, Indeed / Naukri (open-source JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify actors, within a monthly budget — LinkedIn and Glassdoor block GitHub's servers for JobSpy). Postings close when a company takes them off its board; job-site listings close after 3 weeks unseen, or as soon as the company's own board drops the same posting.
+1. **Aggregates** SDE roles and engineering internships from public ATS job boards (Greenhouse, Lever, Ashby), big companies' own careers sites (Google, Amazon, Atlassian, and Workday sites such as Salesforce, NVIDIA, Adobe and PayPal), remote job boards, Indeed / Naukri (open-source JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify actors, within a monthly budget — LinkedIn and Glassdoor block GitHub's servers for JobSpy). Postings close when a company takes them off its board; job-site listings close after 3 weeks unseen, or as soon as the company's own board drops the same posting.
 2. **Filters** them hard: India-based, remote-from-India, or sponsored abroad; a base-pay floor that's lower for remote roles than for hybrid/onsite ones (₹12 / ₹15 LPA by default), or a stipend floor for internships; hybrid/onsite only at companies known to pay well; fresher-friendly full-time roles and engineering internships; no service companies. Salary ranges count at their middle; well-known companies get a pay tier from `config/companies.yaml`.
 3. **Tailors** a one-page resume per job from an experience bank (select + rephrase only, never invent), rendered with [RenderCV](https://github.com/rendercv/rendercv).
 4. **Applies** automatically on supported ATS forms, within daily caps; everything else lands in a manual queue. Jobs found on LinkedIn, Indeed and other job sites are applied to on the company's own Greenhouse / Lever / Ashby form when that board has the same posting (same title, same description, matching location).
@@ -95,7 +95,7 @@ Each night the worker drafts one follow-up (quoting the first email) a week afte
 |---|---|
 | `config/filters.yaml` (repo) | salary floor, title rules, location tiers, caps, outreach pacing |
 | `config/companies.yaml` (repo) | seed companies, pay tiers, service-company blocklist |
-| `config/sources.yaml` (repo) | JobSpy searches (Indeed, Naukri) and Apify runs (LinkedIn, Wellfound, Hirist, Internshala) with schedules and a monthly budget |
+| `config/sources.yaml` (repo) | big companies' careers sites, JobSpy searches (Indeed, Naukri) and Apify runs (LinkedIn, Wellfound, Hirist, Internshala) with schedules and a monthly budget |
 | `Setting` "profile" (database) | contact info, links, answers for application forms — template: `config/profile.example.yaml` |
 | `Setting` "resume" (database) | experience bank the tailored resumes are built from — template: `config/resume/master.example.yaml` |
 
@@ -107,7 +107,7 @@ src/
   doctor.ts         setup checks
   lib/              paths, env, config, db, settings, object storage, logging
   llm/claude.ts     LLM gateway: schema-validated output, caching, quota handling
-  sources/          job sources: ats/ (Greenhouse, Lever, Ashby) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
+  sources/          job sources: ats/ (Greenhouse, Lever, Ashby), careers/ (Workday, Amazon, Google, Atlassian) and boards/ (Himalayas, RemoteOK, Remotive, Jobicy, WWR, JobSpy, Apify)
   pipeline/         fetch → pre-filter → store; engagement tagging (internship / contract)
   radar/            startup discovery (news, YC, HN), website + job-board detection, scoring
   rank/             location tiers, salary normalization (FX, CTC, stipends), company pay tiers, signals, skills, Claude review, scoring
@@ -130,7 +130,7 @@ scripts/            jobspy_fetch.py (run by the JobSpy source)
 - [x] Installable PWA dashboard: login, worker runs, settings editor, resume link
 - [x] Job aggregation: 58 company ATS boards + 5 remote job boards, nightly
 - [x] Indeed / Naukri (JobSpy) and LinkedIn / Wellfound / Hirist / Internshala (Apify)
-- [ ] More sources: HN "Who is hiring", big-tech new-grad pages
+- [x] Big companies' own careers sites (Workday, Amazon, Google, Atlassian)
 - [x] Ranking: location tiers, salary/stipend floors, experience, enrollment and batch checks, duplicates, Claude fit review, shortlist + Telegram digest
 - [x] Resume tailoring: Claude selects/rephrases from the experience bank, every line validated against its source (no new numbers or technologies), one-page fit, before/after view
 - [x] Auto-apply for Greenhouse, Lever and Ashby: questions read from each ATS, answered from rules + your approved answer bank (legal questions always need you, Claude drafts need approval), form filled in Chromium with a screenshot; submitted only when the auto-apply switch is on and every rule passes, otherwise an apply kit

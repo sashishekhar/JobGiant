@@ -1,8 +1,9 @@
-import { loadCompanies, loadFilters } from "@/lib/config";
+import { loadCompanies, loadFilters, loadSources } from "@/lib/config";
 import { currentMonth, prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { fetchBoard } from "@/sources/ats";
 import { BOARDS } from "@/sources/boards";
+import { fetchCareerSite } from "@/sources/careers";
 import { monthlyUsageUsd } from "@/sources/boards/apify";
 import { mapLimit } from "@/sources/http";
 import type { AtsType, RawJob } from "@/sources/types";
@@ -71,6 +72,25 @@ export async function runFetch(): Promise<SourceStats[]> {
     }
   });
 
+  // Big companies' own careers sites. Only a complete read closes postings that disappeared.
+  const titleOk = (title: string) => rules.include.some((r) => r.test(title)) && !rules.exclude.some((r) => r.test(title));
+  const careerStats = new Map<string, SourceStats>();
+  for (const site of loadSources().careers) {
+    const stats = careerStats.get(site.type) ?? emptyStats(site.type);
+    careerStats.set(site.type, stats);
+    try {
+      const result = await fetchCareerSite(site, titleOk);
+      const kept = applyPrefilter(result.jobs, rules, stats);
+      const res = await ingestJobs(kept, runStart);
+      stats.created += res.created;
+      stats.updated += res.updated;
+      if (result.complete) stats.closed += await closeMissing(site.type, site.company, runStart);
+      else stats.error = [stats.error, `${site.company}: some postings couldn't be read; nothing closed`].filter(Boolean).join("; ");
+    } catch (err) {
+      stats.error = [stats.error, `${site.company}: ${(err as Error).message}`].filter(Boolean).join("; ");
+    }
+  }
+
   const boardStats: SourceStats[] = [];
   for (const board of BOARDS) {
     const stats = emptyStats(board.name);
@@ -88,7 +108,7 @@ export async function runFetch(): Promise<SourceStats[]> {
   const copiesClosed = await closeCopiesOfClosedPostings(runStart);
   await recordApifyUsage();
 
-  const all = [...atsStats.values(), ...boardStats];
+  const all = [...atsStats.values(), ...careerStats.values(), ...boardStats];
   for (const s of all) {
     const dropped = Object.entries(s.dropped).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
     log.info(

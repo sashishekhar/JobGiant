@@ -17,11 +17,13 @@ interface GetOptions {
   retries?: number;
 }
 
-async function get(url: string, { timeoutMs = 45_000, retries = 2 }: GetOptions = {}): Promise<Response> {
+async function request(url: string, init: { method?: string; body?: string; headers?: Record<string, string> }, { timeoutMs = 45_000, retries = 2 }: GetOptions = {}): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { "User-Agent": USER_AGENT, Accept: "application/json, application/xml;q=0.9, */*;q=0.8" },
+        method: init.method,
+        body: init.body,
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json, application/xml;q=0.9, */*;q=0.8", ...init.headers },
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) return res;
@@ -34,8 +36,15 @@ async function get(url: string, { timeoutMs = 45_000, retries = 2 }: GetOptions 
   }
 }
 
+const get = (url: string, opts?: GetOptions) => request(url, {}, opts);
+
 export async function getJson<T>(url: string, opts?: GetOptions): Promise<T> {
   return (await get(url, opts)).json() as Promise<T>;
+}
+
+export async function postJson<T>(url: string, body: unknown, opts?: GetOptions): Promise<T> {
+  const res = await request(url, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }, opts);
+  return res.json() as Promise<T>;
 }
 
 export async function getText(url: string, opts?: GetOptions): Promise<string> {

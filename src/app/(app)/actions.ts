@@ -151,13 +151,22 @@ export async function markAppliedAction(form: FormData): Promise<void> {
   revalidatePath("/");
 }
 
-/** Starts the worker to tailor a resume for one job (takes a few minutes on GitHub). */
-export async function tailorJobAction(form: FormData): Promise<void> {
+/** Starts the worker for one job; a GitHub problem comes back as a message instead of breaking the page. */
+async function startForJob(command: "tailor" | "apply", form: FormData, started: string): Promise<ActionResult> {
   await requireUser();
   const id = Number(form.get("jobId"));
-  if (!Number.isInteger(id)) return;
-  await startWorker("tailor", id);
-  revalidatePath("/shortlist");
+  if (!Number.isInteger(id)) return { ok: false, message: "Unknown job." };
+  try {
+    await startWorker(command, id);
+  } catch (err) {
+    return { ok: false, message: `Couldn't start the worker: ${(err as Error).message}` };
+  }
+  return { ok: true, message: started };
+}
+
+/** Starts the worker to tailor a resume for one job (takes a few minutes on GitHub). */
+export async function tailorJobAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return startForJob("tailor", form, "Tailoring started. The resume shows up here in a few minutes.");
 }
 
 /** Saves your answers on an apply kit. Multi-select fields arrive as several values with the same name. */
@@ -171,17 +180,15 @@ export async function approveAnswersAction(_prev: ActionResult | null, form: For
     values[key.slice(2)] = form.get(`multi:${key.slice(2)}`) ? all : all[0]!;
   }
   await approveAnswers(applicationId, values);
+  revalidatePath("/jobs/[id]/apply", "page");
   revalidatePath("/shortlist");
   revalidatePath("/");
   return { ok: true, message: "Saved. Reusable answers were added to your answer bank." };
 }
 
 /** Starts the worker to fill (and, if auto-apply is on and everything passes, submit) one application. */
-export async function applyNowAction(form: FormData): Promise<void> {
-  await requireUser();
-  const id = Number(form.get("jobId"));
-  if (!Number.isInteger(id)) return;
-  await startWorker("apply", id);
+export async function applyNowAction(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  return startForJob("apply", form, "Submitting started. Refresh in a few minutes to see the result.");
 }
 
 /** "Ignore": the radar stops tracking the company, its board isn't fetched, its jobs leave the shortlist on the next ranking. */

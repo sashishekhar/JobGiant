@@ -1,34 +1,15 @@
 import Link from "next/link";
+import { SKIP_REASON } from "@/components/jobs/format";
+import { JobRow } from "@/components/jobs/job-row";
+import { buttonClass, EmptyState, Icon, PageHeader } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { JobFilters, type FilterField, type Option } from "./filters";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Jobs" };
 
 const PAGE_SIZE = 50;
-
-const SKIP_REASON: Record<string, string> = {
-  location: "not open to India",
-  location_unclear: "location unclear",
-  office_role_company: "office role, not a T1/T2 company",
-  office_role_pay: "office role, pay only meets the remote floor",
-  salary_below_floor: "pay below floor",
-  experience: "asks for too much experience",
-  needs_enrollment: "needs current enrollment",
-  graduation_year: "for another graduating batch",
-  duplicate: "duplicate",
-  blocked_company: "company ignored",
-  agency: "recruitment agency or consultancy",
-};
-
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  shortlisted: { label: "Shortlisted", cls: "bg-emerald-950 text-emerald-300" },
-  tailored: { label: "Resume ready", cls: "bg-emerald-950 text-emerald-300" },
-  applied: { label: "Applied", cls: "bg-blue-950 text-blue-300" },
-  manual: { label: "Apply by hand", cls: "bg-amber-950 text-amber-300" },
-  dismissed: { label: "Dismissed", cls: "bg-slate-800 text-slate-400" },
-  closed: { label: "Closed", cls: "bg-slate-800 text-slate-400" },
-};
 
 // ---------- filters (all in the URL, so a view can be bookmarked) ----------
 
@@ -78,15 +59,6 @@ function orderFor(sort: string): Prisma.JobOrderByWithRelationInput[] {
   return [{ score: { sort: "desc", nulls: "last" } }, ...newest];
 }
 
-function salaryText(job: { salaryMin: number | null; salaryMax: number | null; currency: string | null; salaryRaw: string | null }) {
-  if (job.salaryRaw) return job.salaryRaw;
-  if (!job.salaryMin && !job.salaryMax) return null;
-  const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-  const range = [job.salaryMin, job.salaryMax].filter((n): n is number => Boolean(n)).map(fmt).join("–");
-  return `${job.currency ?? ""} ${range}`.trim();
-}
-
-const DATE = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const withCount = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${n})`);
 
 export default async function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -146,73 +118,52 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     return `/jobs${qs.size ? `?${qs}` : ""}`;
   };
 
+  const pages = Math.ceil(total / PAGE_SIZE);
+
   return (
-    <main className="space-y-4">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">Jobs</h1>
-        <span className="text-xs text-slate-500">
-          {total} matching{total > PAGE_SIZE && ` · page ${page} of ${Math.ceil(total / PAGE_SIZE)}`}
-        </span>
-      </div>
+    <main className="space-y-5">
+      <PageHeader
+        title="Jobs"
+        subtitle={`${total.toLocaleString("en-IN")} matching${total > PAGE_SIZE ? ` · page ${page} of ${pages}` : ""}`}
+      />
 
       <JobFilters values={f} main={main} more={more} />
 
-      {jobs.length === 0 && <p className="text-sm text-slate-500">No jobs match these filters.</p>}
+      {jobs.length === 0 ? (
+        <EmptyState icon="search" title="No jobs match these filters">
+          Try fewer filters, or clear them.
+        </EmptyState>
+      ) : (
+        <ul className="space-y-3">
+          {jobs.map((job) => (
+            <JobRow key={job.id} job={job} />
+          ))}
+        </ul>
+      )}
 
-      <ul className="space-y-2">
-        {jobs.map((job) => {
-          const salary = salaryText(job);
-          const badge = STATUS_BADGE[job.status];
-          return (
-            <li key={job.id}>
-              <a
-                href={job.url}
-                target="_blank"
-                className="block rounded-xl border border-slate-800 bg-slate-900/60 p-3 hover:border-slate-600"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="font-medium leading-snug">
-                    {job.title}
-                    {job.engagement === "internship" && (
-                      <span className="ml-2 whitespace-nowrap rounded bg-violet-950 px-1.5 py-0.5 align-middle text-[10px] font-normal text-violet-300">
-                        Internship
-                      </span>
-                    )}
-                    {badge && (
-                      <span className={`ml-2 whitespace-nowrap rounded px-1.5 py-0.5 align-middle text-[10px] font-normal ${badge.cls}`}>{badge.label}</span>
-                    )}
-                  </div>
-                  {job.postedAt && <span className="shrink-0 text-xs text-slate-500">{DATE.format(job.postedAt)}</span>}
-                </div>
-                <div className="mt-1 text-sm text-slate-300">
-                  {job.company.name}
-                  {job.company.payTier && job.company.payTier !== "T3" && (
-                    <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">{job.company.payTier}</span>
-                  )}
-                </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-                  {job.fitScore !== null && <span className="text-emerald-400">fit {job.fitScore}/10</span>}
-                  {job.eligibility && job.eligibility !== "ok" && (
-                    <span className="text-amber-400/80">{SKIP_REASON[job.eligibility] ?? job.eligibility}</span>
-                  )}
-                  {/* Passed every rule but pay: say why it isn't on the shortlist */}
-                  {job.status === "new" && job.eligibility === "ok" && (job.salaryStatus === "unknown" || job.salaryStatus === "unlikely") && job.salaryEvidence && (
-                    <span className="text-amber-400/80">{job.salaryEvidence}</span>
-                  )}
-                  <span>{job.locationRaw ?? "location not listed"}</span>
-                  {salary && <span className="text-emerald-400">{salary}</span>}
-                  <span>{job.source}</span>
-                </div>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="flex justify-between text-sm">
-        {page > 1 ? <Link href={pageLink(page - 1)}>← Previous</Link> : <span />}
-        {page * PAGE_SIZE < total && <Link href={pageLink(page + 1)}>Next →</Link>}
-      </div>
+      {pages > 1 && (
+        <nav className="flex items-center justify-between gap-3">
+          {page > 1 ? (
+            <Link href={pageLink(page - 1)} className={buttonClass("secondary", "md")}>
+              <Icon name="arrowLeft" />
+              Previous
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-xs font-semibold text-ink-3 tabular-nums">
+            {page} / {pages}
+          </span>
+          {page < pages ? (
+            <Link href={pageLink(page + 1)} className={buttonClass("secondary", "md")}>
+              Next
+              <Icon name="arrowRight" />
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
     </main>
   );
 }

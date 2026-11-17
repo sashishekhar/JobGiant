@@ -1,37 +1,34 @@
+import Link from "next/link";
 import { LIVE_KIT, ON_YOUR_LIST } from "@/apply/kits";
-import { emailsText, funnelText, weekStats } from "@/notify/weekly";
+import { IST_DATETIME } from "@/components/jobs/format";
+import { EmailStats, Funnel } from "@/components/home/funnel";
+import { WorkerRuns } from "@/components/home/worker-runs";
+import { buttonClass, Card, CardTitle, Icon, Notice, StatTile, ToggleButton } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { listWorkerRuns, WORKER_COMMANDS, type WorkerRun } from "@/lib/github";
 import { getAutomation, getProfile } from "@/lib/settings";
+import { weekStats } from "@/notify/weekly";
 import { setAutomationAction } from "./actions";
 import { RunWorkerForm } from "./forms";
 
 export const dynamic = "force-dynamic";
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-      <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-slate-400">{title}</h2>
-      {children}
-    </section>
-  );
+function greeting(): string {
+  const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  return hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
-
-function runBadge(run: WorkerRun) {
-  if (run.status !== "completed") return { label: run.status.replace("_", " "), cls: "bg-amber-900 text-amber-200" };
-  if (run.conclusion === "success") return { label: "success", cls: "bg-emerald-900 text-emerald-200" };
-  return { label: run.conclusion ?? "unknown", cls: "bg-red-900 text-red-200" };
-}
-
-const IST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
 export default async function HomePage() {
-  const [shortlisted, jobs, applications, baseResume, week] = await Promise.all([
+  const [shortlisted, jobs, applications, baseResume, week, automation, kitsWaiting, drafts, profile] = await Promise.all([
     prisma.job.count({ where: { status: { in: ON_YOUR_LIST }, closedAt: null } }),
     prisma.job.count({ where: { closedAt: null } }),
     prisma.application.count({ where: { status: "submitted" } }),
     prisma.resume.findFirst({ where: { jobId: null }, orderBy: { createdAt: "desc" } }),
     weekStats(),
+    getAutomation(),
+    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] }, ...LIVE_KIT } }),
+    prisma.outreach.count({ where: { status: "drafted" } }),
+    getProfile().catch(() => null),
   ]);
 
   let runs: WorkerRun[] = [];
@@ -42,119 +39,130 @@ export default async function HomePage() {
     runsError = (err as Error).message;
   }
 
-  const [automation, kitsWaiting] = await Promise.all([
-    getAutomation(),
-    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] }, ...LIVE_KIT } }),
-  ]);
-  const profile = await getProfile().catch(() => null);
   const gaps = profile
-    ? [
-        !profile.education.graduation && "graduation date",
-        profile.location === "India" && "current city",
-        !profile.links.portfolio && "portfolio link",
-      ].filter(Boolean)
-    : ["profile not saved yet"];
+    ? [!profile.education.graduation && "graduation date", profile.location === "India" && "current city", !profile.links.portfolio && "portfolio link"].filter(
+        (g): g is string => Boolean(g),
+      )
+    : null; // no profile saved at all
+  const firstName = profile?.name.split(/\s+/)[0];
 
   return (
-    <main className="space-y-4">
+    <main className="space-y-5">
+      <header>
+        <p className="text-sm font-semibold text-ink-3">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
+        <h1 className="text-2xl leading-tight font-extrabold tracking-tight">Your job hunt at a glance</h1>
+      </header>
+
       <div className="grid grid-cols-3 gap-3">
-        {(
-          [
-            ["Shortlisted", shortlisted, "/shortlist"],
-            ["Open jobs", jobs, "/jobs"],
-            ["Applied", applications, "/jobs?status=applied"],
-          ] as const
-        ).map(([label, n, href]) => (
-          <a key={label} href={href} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-center hover:border-slate-600">
-            <div className="text-2xl font-semibold">{n}</div>
-            <div className="text-xs text-slate-400">{label}</div>
-          </a>
-        ))}
+        <StatTile label="Shortlisted" value={shortlisted} icon="bookmark" tone="violet" href="/shortlist" />
+        <StatTile label="Open jobs" value={jobs.toLocaleString("en-IN")} icon="briefcase" tone="blue" href="/jobs" />
+        <StatTile label="Applied" value={applications} icon="send" tone="green" href="/jobs?status=applied" />
       </div>
 
-      <Card title="Last 7 days">
-        <p className="text-sm text-slate-200">{funnelText(week)}</p>
-        <p className="mt-1 text-xs text-slate-400">Emails: {emailsText(week)}</p>
-      </Card>
-
-      {kitsWaiting > 0 && (
-        <a href="/shortlist" className="block rounded-xl border border-amber-800 bg-amber-950/50 px-4 py-3 text-sm text-amber-200">
-          {kitsWaiting} application{kitsWaiting > 1 ? "s" : ""} need{kitsWaiting > 1 ? "" : "s"} you — answer questions or apply yourself →
-        </a>
+      {(kitsWaiting > 0 || drafts > 0 || !gaps || gaps.length > 0) && (
+        <section className="space-y-2">
+          <h2 className="text-[13px] font-bold tracking-wide text-ink-2 uppercase">Needs you</h2>
+          {kitsWaiting > 0 && (
+            <Notice
+              tone="amber"
+              icon="alert"
+              title={`${kitsWaiting} application${kitsWaiting > 1 ? "s" : ""} waiting on you`}
+              action={
+                <Link href="/shortlist" className={buttonClass("secondary", "sm")}>
+                  Review
+                </Link>
+              }
+            >
+              Answer a few questions, or apply yourself with the kit.
+            </Notice>
+          )}
+          {drafts > 0 && (
+            <Notice
+              tone="blue"
+              icon="mail"
+              title={`${drafts} email${drafts > 1 ? "s" : ""} ready to send`}
+              action={
+                <Link href="/outreach" className={buttonClass("secondary", "sm")}>
+                  Open
+                </Link>
+              }
+            >
+              Read, edit and send them from your own mail.
+            </Notice>
+          )}
+          {(!gaps || gaps.length > 0) && (
+            <Notice
+              tone="orange"
+              icon="pencil"
+              title="Finish your profile"
+              action={
+                <Link href="/settings" className={buttonClass("secondary", "sm")}>
+                  Edit
+                </Link>
+              }
+            >
+              {gaps ? `Still missing: ${gaps.join(", ")}.` : "Your profile isn't saved yet. Forms and emails need it."}
+            </Notice>
+          )}
+        </section>
       )}
 
-      {gaps.length > 0 && (
-        <p className="rounded-xl border border-amber-900 bg-amber-950/50 px-4 py-3 text-sm text-amber-200">
-          Profile still missing: {gaps.join(", ")}. Fill them in under Settings.
-        </p>
-      )}
-
-      <Card title="Automation">
-        <div className="space-y-3">
-          {(
-            [
-              ["autoApply", "Auto-apply", "Submit applications on supported job forms, within daily caps. Off: matches wait in a review queue."],
-            ] as const
-          ).map(([key, label, help]) => {
-            const on = automation[key];
-            return (
-              <form key={key} action={setAutomationAction} className="flex items-center justify-between gap-4">
-                <input type="hidden" name="key" value={key} />
-                <input type="hidden" name="value" value={on ? "off" : "on"} />
-                <div>
-                  <div className="text-sm font-medium">{label}</div>
-                  <div className="text-xs text-slate-500">{help}</div>
-                </div>
-                <button
-                  aria-label={`Turn ${label} ${on ? "off" : "on"}`}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-emerald-600" : "bg-slate-700"}`}
-                >
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-5" : "left-0.5"}`} />
-                </button>
-              </form>
-            );
-          })}
-          <p className="text-xs text-slate-500">Finding jobs and contacts and drafting emails always run nightly. Emails are never sent for you.</p>
+      <Card>
+        <CardTitle hint="Is the search turning into applications?">Last 7 days</CardTitle>
+        <Funnel week={week} />
+        <div className="mt-4">
+          <div className="mb-2 text-xs font-semibold text-ink-3">Emails</div>
+          <EmailStats week={week} />
         </div>
       </Card>
 
-      <Card title="Resume">
+      <Card>
+        <CardTitle>Automation</CardTitle>
+        <form action={setAutomationAction} className="flex items-center justify-between gap-4">
+          <input type="hidden" name="key" value="autoApply" />
+          <input type="hidden" name="value" value={automation.autoApply ? "off" : "on"} />
+          <div>
+            <div className="flex items-center gap-2 font-bold">
+              Auto-apply
+              <span className={`text-xs font-semibold ${automation.autoApply ? "text-green-ink" : "text-ink-3"}`}>{automation.autoApply ? "On" : "Off"}</span>
+            </div>
+            <div className="mt-0.5 text-sm text-ink-3">Submit on supported job forms, within daily caps. Off: matches wait for you.</div>
+          </div>
+          <ToggleButton on={automation.autoApply} label="auto-apply" />
+        </form>
+        <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-3">
+          <Icon name="info" className="mt-px size-3.5" />
+          Finding jobs and contacts and drafting emails always run nightly. Emails are never sent for you.
+        </p>
+      </Card>
+
+      <Card>
+        <CardTitle>Resume</CardTitle>
         {baseResume ? (
           <div className="flex items-center justify-between gap-3">
-            <div className="text-sm text-slate-300">
-              Base resume
-              <div className="text-xs text-slate-500">rendered {IST.format(baseResume.createdAt)}</div>
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-red-soft text-red-ink">
+                <Icon name="file" className="size-5" />
+              </span>
+              <div>
+                <div className="font-bold">Base resume</div>
+                <div className="text-xs text-ink-3">Rendered {IST_DATETIME.format(baseResume.createdAt)}</div>
+              </div>
             </div>
-            <a
-              href={`/api/files?key=${encodeURIComponent(baseResume.pdfKey)}`}
-              target="_blank"
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
-            >
+            <a href={`/api/files?key=${encodeURIComponent(baseResume.pdfKey)}`} target="_blank" className={buttonClass("secondary", "md")}>
+              <Icon name="external" />
               Open PDF
             </a>
           </div>
         ) : (
-          <p className="text-sm text-slate-400">No resume yet. Run “resume:base” below.</p>
+          <p className="text-sm text-ink-3">No resume yet. Run “resume:base” below.</p>
         )}
       </Card>
 
-      <Card title="Worker">
+      <Card>
+        <CardTitle hint="Runs nightly at 22:37 IST; start any step by hand here.">Worker</CardTitle>
         <RunWorkerForm commands={WORKER_COMMANDS} />
-        <ul className="mt-4 divide-y divide-slate-800">
-          {runsError && <li className="py-2 text-sm text-red-300">{runsError}</li>}
-          {runs.map((run) => {
-            const badge = runBadge(run);
-            return (
-              <li key={run.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <a href={run.url} target="_blank" className="text-slate-300 hover:underline">
-                  {IST.format(new Date(run.createdAt))}
-                  <span className="ml-2 text-xs text-slate-500">{run.event === "schedule" ? "nightly" : "manual"}</span>
-                </a>
-                <span className={`rounded-full px-2 py-0.5 text-xs ${badge.cls}`}>{badge.label}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <WorkerRuns runs={runs} error={runsError} />
       </Card>
     </main>
   );

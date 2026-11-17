@@ -36,7 +36,9 @@ const PAID_OK = new Set(["confirmed_pass", "likely_pass"]);
 /** A shortlisted job: why it fits, key figures, and everything you can do with it. */
 export function ShortlistCard({ job }: { job: ShortlistJob }) {
   const review = (job.review ?? {}) as ReviewLite;
-  const pay = payHeadline(job) ?? salaryText(job);
+  // The pill is for a figure ("₹20 LPA", "$120k–150k"); a sentence of benefits text would crowd out the title.
+  const raw = salaryText(job);
+  const pay = payHeadline(job) ?? (raw && raw.length <= 24 ? raw : null);
   const kit = job.applications[0];
   const chips = techChips(job.title, job.jdText);
   const flags = review.red_flags ?? [];

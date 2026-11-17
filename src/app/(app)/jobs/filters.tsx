@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { buttonClass } from "@/components/ui/button";
+import { inputClass, selectClass } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icons";
+import { cx } from "@/components/ui/tone";
 
 export type Option = [value: string, label: string];
 export interface FilterField {
@@ -29,8 +33,9 @@ export function JobFilters({ values, main, more }: { values: Record<string, stri
     <select
       key={f.name}
       name={f.name}
+      aria-label={f.options[0]?.[1] ?? f.name}
       defaultValue={values[f.name] ?? ""}
-      className={`min-w-0 rounded-lg border bg-slate-900 px-2 py-2 text-sm ${values[f.name] ? "border-blue-600 text-blue-200" : "border-slate-700 text-slate-300"}`}
+      className={cx(selectClass, values[f.name] && "border-blue-line bg-blue-soft font-semibold text-blue-ink")}
     >
       {f.options.map(([value, label]) => (
         <option key={value} value={value}>
@@ -51,30 +56,33 @@ export function JobFilters({ values, main, more }: { values: Record<string, stri
       onChange={(e) => {
         if ((e.target as HTMLElement).tagName === "SELECT") go(e.currentTarget);
       }}
-      className={`space-y-2 ${pending ? "opacity-60" : ""}`}
+      className={cx("space-y-3 rounded-3xl border border-line bg-surface p-4 shadow-card transition", pending && "opacity-60")}
     >
-      <div className="flex gap-2">
-        <input
-          name="q"
-          type="search"
-          defaultValue={values.q ?? ""}
-          placeholder="Search title or company"
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm"
-        />
-        <button className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Search</button>
+      <div className="relative">
+        <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
+        <input name="q" type="search" defaultValue={values.q ?? ""} placeholder="Search title or company" className={cx(inputClass, "pl-9")} />
       </div>
-      <div className="grid grid-cols-2 gap-2">{main.map(select)}</div>
-      <details open={moreActive > 0} className="rounded-lg border border-slate-800 px-3 py-2">
-        <summary className="cursor-pointer text-sm text-slate-400">
-          More filters{moreActive > 0 && <span className="ml-1 text-blue-300">({moreActive} on)</span>}
+      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{main.map(select)}</div>
+      <details open={moreActive > 0} className="group">
+        <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-ink-2 hover:text-ink">
+          <Icon name="filter" className="size-4" />
+          More filters
+          {moreActive > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-on-primary">{moreActive}</span>}
+          <Icon name="chevronDown" className="size-4 transition group-open:rotate-180" />
         </summary>
-        <div className="mt-2 grid grid-cols-2 gap-2 pb-1">{more.map(select)}</div>
+        <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{more.map(select)}</div>
       </details>
-      {anyActive && (
-        <Link href="/jobs" className="inline-block text-xs text-slate-500 underline hover:text-slate-300">
-          Clear filters
-        </Link>
-      )}
+      <div className="flex items-center gap-3">
+        <button className={buttonClass("primary", "lg", "flex-1")} disabled={pending}>
+          <Icon name="search" />
+          {pending ? "Searching…" : "Search"}
+        </button>
+        {anyActive && (
+          <Link href="/jobs" className={buttonClass("ghost", "lg")}>
+            Clear
+          </Link>
+        )}
+      </div>
     </form>
   );
 }

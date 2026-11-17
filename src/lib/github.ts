@@ -23,7 +23,7 @@ export interface WorkerRun {
 async function gh(path: string, init?: RequestInit): Promise<Response> {
   const repo = process.env.GITHUB_REPO;
   const token = process.env.GITHUB_DISPATCH_TOKEN;
-  if (!repo || !token) throw new Error("GITHUB_REPO / GITHUB_DISPATCH_TOKEN are not set.");
+  if (!repo || !token) throw new Error("The worker isn't connected yet: set GITHUB_REPO and GITHUB_DISPATCH_TOKEN in the app's environment (Vercel).");
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     ...init,
     headers: {

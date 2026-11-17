@@ -159,7 +159,7 @@ async function startForJob(command: "tailor" | "apply", form: FormData, started:
   try {
     await startWorker(command, id);
   } catch (err) {
-    return { ok: false, message: `Couldn't start the worker: ${(err as Error).message}` };
+    return { ok: false, message: (err as Error).message };
   }
   return { ok: true, message: started };
 }

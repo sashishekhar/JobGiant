@@ -119,20 +119,33 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   };
 
   const pages = Math.ceil(total / PAGE_SIZE);
+  const past = page > pages; // a stale or hand-typed ?page= beyond the end
 
   return (
     <main className="space-y-5">
       <PageHeader
         title="Jobs"
-        subtitle={`${total.toLocaleString("en-IN")} matching${total > PAGE_SIZE ? ` · page ${page} of ${pages}` : ""}`}
+        subtitle={`${total.toLocaleString("en-IN")} matching${total > PAGE_SIZE && !past ? ` · page ${page} of ${pages}` : ""}`}
       />
 
       <JobFilters values={f} main={main} more={more} />
 
       {jobs.length === 0 ? (
-        <EmptyState icon="search" title="No jobs match these filters">
-          Try fewer filters, or clear them.
-        </EmptyState>
+        total > 0 ? (
+          <EmptyState icon="search" title="That page is past the end">
+            <Link href={pageLink(1)} className="font-semibold text-primary hover:underline">
+              Back to the first page
+            </Link>
+          </EmptyState>
+        ) : FILTER_KEYS.some((k) => f[k]) ? (
+          <EmptyState icon="search" title="No jobs match these filters">
+            Try fewer filters, or clear them.
+          </EmptyState>
+        ) : (
+          <EmptyState icon="briefcase" title="No jobs yet">
+            Jobs appear here after the nightly fetch.
+          </EmptyState>
+        )
       ) : (
         <ul className="space-y-3">
           {jobs.map((job) => (
@@ -141,7 +154,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         </ul>
       )}
 
-      {pages > 1 && (
+      {pages > 1 && !past && (
         <nav className="flex items-center justify-between gap-3">
           {page > 1 ? (
             <Link href={pageLink(page - 1)} className={buttonClass("secondary", "md")}>

@@ -1,10 +1,160 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Components use the semantic names below (bg-surface, text-ink-2,
+ * bg-green-soft, ...), never raw palette colors, so light and dark themes come
+ * from one place.
+ */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #f6f7fa;
+  --line: #e4e7ee;
+  --line-strong: #cfd5df;
+  --ink: #0f1728;
+  --ink-2: #4a5568;
+  --ink-3: #8a94a6;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --on-primary: #ffffff;
+  --accent: #f26b1d;
+  --accent-hover: #e05a0f;
+  --ring: rgb(37 99 235 / 0.35);
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px rgb(16 24 40 / 0.06);
+
+  --blue-soft: #edf3ff;
+  --blue-ink: #1d4ed8;
+  --blue-line: #c9dafc;
+  --green-soft: #eafaf1;
+  --green-ink: #067647;
+  --green-line: #b4ead0;
+  --amber-soft: #fff8e6;
+  --amber-ink: #a8530b;
+  --amber-line: #f8e2a6;
+  --red-soft: #fef1f0;
+  --red-ink: #b42318;
+  --red-line: #fbcdc8;
+  --violet-soft: #f3f1ff;
+  --violet-ink: #5b30d6;
+  --violet-line: #d9d2fe;
+  --orange-soft: #fff3ea;
+  --orange-ink: #c2470b;
+  --orange-line: #fbd5bb;
+  --slate-soft: #f1f3f6;
+  --slate-ink: #4a5568;
+  --slate-line: #e1e5ec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0a0e16;
+    --surface: #121826;
+    --surface-2: #19202f;
+    --line: #232c3d;
+    --line-strong: #344056;
+    --ink: #f1f4f9;
+    --ink-2: #b3bccb;
+    --ink-3: #78849a;
+    --primary: #3b7bff;
+    --primary-hover: #5a90ff;
+    --accent: #ff7a2f;
+    --accent-hover: #ff8c4a;
+    --ring: rgb(59 123 255 / 0.45);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+
+    --blue-soft: rgb(59 123 255 / 0.12);
+    --blue-ink: #8fb4ff;
+    --blue-line: rgb(59 123 255 / 0.3);
+    --green-soft: rgb(18 183 106 / 0.12);
+    --green-ink: #5fd99e;
+    --green-line: rgb(18 183 106 / 0.3);
+    --amber-soft: rgb(247 181 0 / 0.1);
+    --amber-ink: #f5c662;
+    --amber-line: rgb(247 181 0 / 0.28);
+    --red-soft: rgb(240 68 56 / 0.12);
+    --red-ink: #ff9b92;
+    --red-line: rgb(240 68 56 / 0.3);
+    --violet-soft: rgb(122 90 248 / 0.14);
+    --violet-ink: #b9a6ff;
+    --violet-line: rgb(122 90 248 / 0.32);
+    --orange-soft: rgb(255 122 47 / 0.12);
+    --orange-ink: #ffab7a;
+    --orange-line: rgb(255 122 47 / 0.3);
+    --slate-soft: rgb(148 163 184 / 0.1);
+    --slate-ink: #b3bccb;
+    --slate-line: rgb(148 163 184 / 0.22);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-ring: var(--ring);
+
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-ink: var(--blue-ink);
+  --color-blue-line: var(--blue-line);
+  --color-green-soft: var(--green-soft);
+  --color-green-ink: var(--green-ink);
+  --color-green-line: var(--green-line);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-line: var(--amber-line);
+  --color-red-soft: var(--red-soft);
+  --color-red-ink: var(--red-ink);
+  --color-red-line: var(--red-line);
+  --color-violet-soft: var(--violet-soft);
+  --color-violet-ink: var(--violet-ink);
+  --color-violet-line: var(--violet-line);
+  --color-orange-soft: var(--orange-soft);
+  --color-orange-ink: var(--orange-ink);
+  --color-orange-line: var(--orange-line);
+  --color-slate-soft: var(--slate-soft);
+  --color-slate-ink: var(--slate-ink);
+  --color-slate-line: var(--slate-line);
+
+  --shadow-card: var(--shadow);
 }
 
 body {
-  /* keep content clear of the notch / home bar when installed as an app */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Keyboard focus that's visible on every theme. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Horizontal scrollers (tabs, chips) without a scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

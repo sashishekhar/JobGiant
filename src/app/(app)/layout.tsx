@@ -1,46 +1,20 @@
-import Link from "next/link";
-import { requireUser, signOut } from "@/auth";
+import { requireUser } from "@/auth";
+import { LIVE_KIT } from "@/apply/kits";
+import { AppNav } from "@/components/nav/app-nav";
+import { prisma } from "@/lib/db";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await requireUser();
+  // Badges on the tabs: things waiting on you. Never let them break the page.
+  const [kits, drafts] = await Promise.all([
+    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] }, ...LIVE_KIT } }).catch(() => 0),
+    prisma.outreach.count({ where: { status: "drafted" } }).catch(() => 0),
+  ]);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pb-16">
-      <header className="sticky top-0 z-10 -mx-4 mb-4 flex items-center gap-4 border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur">
-        <Link href="/" className="font-semibold">
-          JobGiant
-        </Link>
-        <nav className="flex min-w-0 gap-3 overflow-x-auto whitespace-nowrap text-sm text-slate-400">
-          <Link href="/" className="hover:text-slate-100">
-            Home
-          </Link>
-          <Link href="/shortlist" className="hover:text-slate-100">
-            Shortlist
-          </Link>
-          <Link href="/jobs" className="hover:text-slate-100">
-            Jobs
-          </Link>
-          <Link href="/radar" className="hover:text-slate-100">
-            Radar
-          </Link>
-          <Link href="/outreach" className="hover:text-slate-100">
-            Outreach
-          </Link>
-          <Link href="/settings" className="hover:text-slate-100">
-            Settings
-          </Link>
-        </nav>
-        <form
-          className="ml-auto"
-          action={async () => {
-            "use server";
-            await signOut({ redirectTo: "/login" });
-          }}
-        >
-          <button className="text-sm text-slate-500 hover:text-slate-200">Sign out</button>
-        </form>
-      </header>
-      {children}
+    <div className="min-h-dvh">
+      <AppNav counts={{ shortlist: kits, outreach: drafts }} />
+      <div className="mx-auto max-w-3xl px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-16">{children}</div>
     </div>
   );
 }

@@ -19,7 +19,7 @@ export function Logo({ px }: { px: number }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)",
+        background: "linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)",
         color: "#f8fafc",
         fontSize: px * 0.42,
         fontWeight: 800,

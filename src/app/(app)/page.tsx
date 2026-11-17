@@ -44,7 +44,8 @@ export default async function HomePage() {
         (g): g is string => Boolean(g),
       )
     : null; // no profile saved at all
-  const firstName = profile?.name.split(/\s+/)[0];
+  const first = profile?.name.trim().split(/\s+/)[0];
+  const firstName = first && !/^(your|first|name)$/i.test(first) ? first : null; // skip the template's "Your Name"
 
   return (
     <main className="space-y-5">

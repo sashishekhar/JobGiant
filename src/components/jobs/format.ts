@@ -6,12 +6,11 @@ import type { Tone } from "@/components/ui/tone";
 export const IST_DAY = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 export const IST_DATETIME = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
-/** "today", "yesterday", "5d ago", "3w ago", or a date for older. */
+/** "today", "1d ago", "5d ago", "3w ago", or a date for older. */
 export function ago(date: Date | null | undefined, now = Date.now()): string | null {
   if (!date) return null;
   const days = Math.floor((now - date.getTime()) / 86_400_000);
   if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
   if (days < 14) return `${days}d ago`;
   if (days < 60) return `${Math.floor(days / 7)}w ago`;
   return IST_DAY.format(date);

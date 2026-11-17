@@ -25,7 +25,8 @@ const ASK_STATUS: Record<string, string> = {
 /** "Referred by …" or "Got a referral?" — a small inline form to record the referrer. */
 export function ReferrerForm({ job }: { job: Pick<ReferralInfo, "id" | "referredBy"> }) {
   return (
-    <details className="group">
+    // Keyed on the saved value: after a save the form remounts closed, showing the result.
+    <details key={job.referredBy ?? ""} className="group">
       <summary className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-ink-3 hover:text-ink">
         <Icon name="users" className="size-3.5" />
         {job.referredBy ? "Change referrer" : "Got a referral?"}
@@ -69,12 +70,12 @@ export function ReferralPanel({ job }: { job: ReferralInfo }) {
         <span className="rounded-lg bg-surface/70 px-2 py-0.5 text-[10px] font-bold tracking-widest uppercase">Big company</span>
       </div>
       {waiting && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-line bg-surface/80 px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-violet-line bg-surface/80 px-3 py-2 text-sm">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Icon name="clock" className="size-4" />
             Applying in
           </span>
-          <span className="rounded-lg bg-violet-soft px-2 py-0.5">
+          <span className="rounded-lg bg-violet-soft px-2 py-0.5 whitespace-nowrap">
             <Countdown to={job.referralHoldUntil!.toISOString()} />
           </span>
         </div>

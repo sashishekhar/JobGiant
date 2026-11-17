@@ -62,7 +62,7 @@ export function JobFilters({ values, main, more }: { values: Record<string, stri
         <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
         <input name="q" type="search" defaultValue={values.q ?? ""} placeholder="Search title or company" className={cx(inputClass, "pl-9")} />
       </div>
-      <div className="grid grid-cols-2 gap-2">{main.map(select)}</div>
+      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{main.map(select)}</div>
       <details open={moreActive > 0} className="group">
         <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-ink-2 hover:text-ink">
           <Icon name="filter" className="size-4" />
@@ -70,7 +70,7 @@ export function JobFilters({ values, main, more }: { values: Record<string, stri
           {moreActive > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-on-primary">{moreActive}</span>}
           <Icon name="chevronDown" className="size-4 transition group-open:rotate-180" />
         </summary>
-        <div className="mt-3 grid grid-cols-2 gap-2">{more.map(select)}</div>
+        <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{more.map(select)}</div>
       </details>
       <div className="flex items-center gap-3">
         <button className={buttonClass("primary", "lg", "flex-1")} disabled={pending}>

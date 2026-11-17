@@ -35,11 +35,11 @@ export interface StripItem {
 /** The grey strip of 2–4 key figures inside a card (fit · score · posted). */
 export function StatStrip({ items }: { items: StripItem[] }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface-2 px-3 py-2.5">
+    <div className="flex items-center justify-between gap-1 rounded-2xl border border-line bg-surface-2 px-2.5 py-2.5 sm:px-3">
       {items.map((it, i) => (
-        <div key={i} className={cx("flex min-w-0 items-center gap-1.5 text-sm", i > 0 && i === items.length - 1 && "justify-end", it.tone ? TONE[it.tone].ink : "text-ink-2")}>
-          <Icon name={it.icon} className="size-4" />
-          <span className="truncate font-semibold tabular-nums">{it.value}</span>
+        <div key={i} className={cx("flex items-center gap-1 text-[13px] whitespace-nowrap sm:gap-1.5 sm:text-sm", it.tone ? TONE[it.tone].ink : "text-ink-2")}>
+          <Icon name={it.icon} className="size-3.5 sm:size-4" />
+          <span className="font-semibold tabular-nums">{it.value}</span>
           {it.label && <span className="hidden text-xs text-ink-3 sm:inline">{it.label}</span>}
         </div>
       ))}

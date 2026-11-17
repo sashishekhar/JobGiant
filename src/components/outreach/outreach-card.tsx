@@ -117,7 +117,7 @@ export function OutreachCard({ o, account }: { o: OutreachRow; account: string |
           <Icon name="chevronDown" className="size-4 text-ink-3 transition group-open:rotate-180" />
         </summary>
         <div className="border-t border-line px-3 py-3">
-          <pre className="font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2">{o.body}</pre>
+          <pre className="font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{o.body}</pre>
           {draft && (
             <div className="mt-3 flex gap-2">
               <CopyButton text={o.subject} label="Copy subject" />

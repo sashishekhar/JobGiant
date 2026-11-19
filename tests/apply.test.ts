@@ -5,6 +5,7 @@ import { answerKey, resolveAnswers, type AnswerContext } from "@/apply/answers";
 import { parseAshby, parseGreenhouse, parseLever } from "@/apply/forms";
 import { chooseImmediate, chooseRange, chooseYesNo } from "@/apply/options";
 import { pickPosting } from "@/apply/board-match";
+import { numberOnly } from "@/apply/fill";
 import { jdSimilarity, placeMatch, titleSimilarity } from "@/sources/match";
 import { formUrl, targetFromUrl } from "@/apply/targets";
 import type { FilledAnswer, FormQuestion } from "@/apply/types";
@@ -225,4 +226,13 @@ describe("referrals on application forms", () => {
     const a = resolveAnswers(qs, ctx({ referredBy: "Asha Rao", approved: new Map([[key, "No referral"]]) }));
     assert.equal(byLabel(a, /^Who referred/).value, "Asha Rao");
   });
+});
+
+describe("number fields", () => {
+  it("keep only the number", () => {
+    assert.equal(numberOnly("7.6/10"), "7.6");
+    assert.equal(numberOnly("0"), "0");
+    assert.equal(numberOnly("about 3 years"), "3");
+  });
+  it("refuse answers with no number, so the form is flagged instead of half-filled", () => assert.throws(() => numberOnly("Not applicable")));
 });

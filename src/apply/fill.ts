@@ -32,6 +32,13 @@ export function fillUrl(t: AtsTarget): string {
 
 const css = (s: string) => s.replace(/(["\\])/g, "\\$1");
 
+/** Number fields only take digits: "7.6/10" → "7.6", "about 3 years" → "3". */
+export function numberOnly(value: FilledAnswer["value"]): string {
+  const n = String(value ?? "").match(/-?\d+(?:\.\d+)?/)?.[0];
+  if (n === undefined) throw new Error(`not a number: "${String(value)}"`);
+  return n;
+}
+
 async function pickFromCombobox(page: Page, input: Locator, text: string, name: string | RegExp = text) {
   await input.click();
   await input.fill(text.slice(0, 40));
@@ -103,8 +110,12 @@ async function fillAshby(page: Page, a: FilledAnswer, resumePath: string) {
   const value = a.value!;
   const byId = page.locator(`[id="${css(a.key)}"]`);
   if (a.kind === "file") return byId.setInputFiles(resumePath);
-  // Choice fields: the field's container holds the option labels / Yes-No buttons.
-  const container = page.locator(`[name="${css(a.key)}"], [name$="_${css(a.key)}"], [id="${css(a.key)}"]`).first().locator("xpath=ancestor::*[.//label][1]");
+  // Choice fields: the whole question's container holds the option labels / Yes-No buttons
+  // (not the nearest labelled ancestor: for radio groups that's just the first option).
+  const entry = page.locator(`[data-field-path="${css(a.key)}"]`).first();
+  const container = (await entry.count())
+    ? entry
+    : page.locator(`[name="${css(a.key)}"], [name$="_${css(a.key)}"], [id="${css(a.key)}"]`).first().locator("xpath=ancestor::*[.//label][1]");
   if (a.kind === "boolean") return container.getByRole("button", { name: String(value), exact: true }).click();
   if (a.kind === "select" || a.kind === "multiselect") {
     for (const v of [value].flat()) await container.getByText(v, { exact: true }).first().click();
@@ -155,15 +166,16 @@ export async function fillForm(page: Page, t: AtsTarget, answers: FilledAnswer[]
     }
   }
 
-  for (const a of todo) {
-    if (t.type === "lever" && a.kind === "file") continue;
+  for (const answer of todo) {
+    if (t.type === "lever" && answer.kind === "file") continue;
     try {
+      const a = answer.kind === "number" ? { ...answer, value: numberOnly(answer.value) } : answer;
       if (t.type === "greenhouse") await fillGreenhouse(page, a, resumePath);
       else if (t.type === "lever") await fillLever(page, a);
       else await fillAshby(page, a, resumePath);
       filled.push(a.key);
     } catch (err) {
-      failed.push({ key: a.key, label: a.label, error: (err as Error).message.split("\n")[0]!.slice(0, 200) });
+      failed.push({ key: answer.key, label: answer.label, error: (err as Error).message.split("\n")[0]!.slice(0, 200) });
     }
   }
   await page.waitForTimeout(800);
@@ -176,10 +188,11 @@ const CHALLENGE = "iframe[src*='hcaptcha.com'][src*='challenge'], iframe[src*='r
 
 /** Clicks submit and reports what happened. Called only when auto-apply is on and every rule passes. */
 export async function submitForm(page: Page, t: AtsTarget): Promise<SubmitOutcome> {
+  // Visible buttons only: Lever puts a hidden hCaptcha submit button before the real one.
   const button =
     t.type === "lever"
-      ? page.locator("#btn-submit, button[type=submit]").first()
-      : page.getByRole("button", { name: /submit application/i }).or(page.locator("button[type=submit]")).first();
+      ? page.locator("#btn-submit:visible, button[type=submit]:visible").first()
+      : page.getByRole("button", { name: /submit application/i }).or(page.locator("button[type=submit]:visible")).first();
   await button.click();
 
   for (let i = 0; i < 30; i++) {

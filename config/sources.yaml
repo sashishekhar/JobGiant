@@ -92,7 +92,10 @@ radar:
 # company's site, so these jobs get a tailored resume and an apply kit, not auto-apply.
 # Postings that leave a site close the next night. Company names match pay_tiers in
 # companies.yaml. Optional per site: searches (default: software engineer / developer).
-#   workday:   any company on Workday; url = its careers site (…myworkdayjobs.com/<site>)
+#   workday:   any company on Workday; url = its careers site (…myworkdayjobs.com/<site>).
+#              Since 16 Nov 2026 Workday refuses clients that don't claim to be a web browser
+#              (HTTP 429). JobGiant doesn't disguise itself, so these are tried once a night and
+#              skipped while refused; their jobs still come through LinkedIn / Indeed.
 #   amazon / google / atlassian: their own sites (Google: early-career and intern levels)
 careers:
   - { company: Google, type: google }

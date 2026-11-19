@@ -116,7 +116,7 @@ export async function runFetch(): Promise<SourceStats[]> {
     );
     if (s.error) log.warn(`${s.source}: ${s.error}`);
   }
-  if (staleClosed) log.info(`closed ${staleClosed} job-site listings unseen for 3 weeks`);
+  if (staleClosed) log.info(`closed ${staleClosed} listings unseen for 3 weeks`);
   if (copiesClosed) log.info(`closed ${copiesClosed} job-site copies of postings the company took off its board`);
   log.info(`done in ${((Date.now() - runStart.getTime()) / 1000).toFixed(0)}s`);
   return all;

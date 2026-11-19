@@ -130,12 +130,13 @@ export const STALE_AFTER_DAYS = 21;
  * Job sites (LinkedIn, Indeed, Naukri, remote boards ...) are only searched for
  * recent postings, so we stop seeing a job a few days after it's posted and never
  * learn when it closes. One unseen for 3 weeks is treated as closed; seeing it
- * again re-opens it. (Company boards list every open posting: see closeMissing.)
+ * again re-opens it. Company listings close sooner (closeMissing) while they can
+ * be read; this also catches ones that stopped answering (a board gone 404, a
+ * careers site refusing us), whose postings would otherwise stay open forever.
  */
 export async function closeStaleListings(now: Date): Promise<number> {
   const { count } = await prisma.job.updateMany({
     where: {
-      source: { notIn: COMPANY_BOARDS },
       lastSeen: { lt: new Date(now.getTime() - STALE_AFTER_DAYS * 86_400_000) },
       closedAt: null,
       status: { notIn: ["applied"] },

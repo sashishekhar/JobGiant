@@ -12,13 +12,16 @@ export class HttpError extends Error {
   }
 }
 
-interface GetOptions {
+export interface GetOptions {
   timeoutMs?: number;
   retries?: number;
 }
 
+const MAX_WAIT_MS = 60_000;
+
 async function request(url: string, init: { method?: string; body?: string; headers?: Record<string, string> }, { timeoutMs = 45_000, retries = 2 }: GetOptions = {}): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
+    let waitMs = 1000 * 3 ** attempt;
     try {
       const res = await fetch(url, {
         method: init.method,
@@ -29,10 +32,13 @@ async function request(url: string, init: { method?: string; body?: string; head
       if (res.ok) return res;
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt >= retries) throw new HttpError(res.status, url);
+      // "Too many requests": wait as long as the site asks, when it says.
+      const after = Number(res.headers.get("retry-after"));
+      if (Number.isFinite(after) && after > 0) waitMs = after * 1000;
     } catch (err) {
       if (err instanceof HttpError || attempt >= retries) throw err;
     }
-    await new Promise((r) => setTimeout(r, 1000 * 3 ** attempt));
+    await new Promise((r) => setTimeout(r, Math.min(waitMs, MAX_WAIT_MS)));
   }
 }
 

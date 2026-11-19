@@ -1,6 +1,6 @@
 import type { CareerSite } from "@/lib/config";
 import { inferWorkplace } from "../ats/shared";
-import { getJson, mapLimit, postJson } from "../http";
+import { getJson, HttpError, mapLimit, postJson } from "../http";
 import { htmlToText, parseDate, unique, withCountry } from "../text";
 import type { RawJob } from "../types";
 import { INDIA_HINT, type SiteResult, type TitleFilter } from "./shared";
@@ -61,7 +61,23 @@ export function parseWorkdayJob(data: WorkdayJob, company: string, tenant: strin
 }
 
 const PAGE = 20;
-const MAX_PER_SEARCH = 200;
+const MAX_PER_SEARCH = 100; // results come best match first
+// Go gently: a few requests at a time with a short pause between them.
+const PAUSE_MS = 400;
+const pause = () => new Promise((r) => setTimeout(r, PAUSE_MS));
+
+/**
+ * Since Nov 2026 Workday answers clients that don't present themselves as a web
+ * browser with HTTP 429 and an HTML page. JobGiant doesn't disguise itself, so a
+ * refusal is reported once (no retrying for minutes) and the site is tried again
+ * the next night; these companies' jobs still arrive through LinkedIn / Indeed.
+ */
+function refused(err: unknown, company: string): never {
+  if (err instanceof HttpError && (err.status === 429 || err.status === 403)) {
+    throw new Error(`${company}: Workday refused automated access (HTTP ${err.status}); tried again next night`);
+  }
+  throw err;
+}
 
 export async function fetchWorkday(site: CareerSite, titleOk: TitleFilter): Promise<SiteResult> {
   const api = workdayApi(site.url!);
@@ -70,17 +86,20 @@ export async function fetchWorkday(site: CareerSite, titleOk: TitleFilter): Prom
   for (const q of site.searches ?? ["software engineer", "software developer"]) {
     let total = Infinity; // only the first page reports it
     for (let offset = 0; offset < Math.min(total, MAX_PER_SEARCH); offset += PAGE) {
-      const page = await postJson<{ total?: number; jobPostings?: ListItem[] }>(`${api}/jobs`, { appliedFacets: {}, limit: PAGE, offset, searchText: `${q} India` });
+      const body = { appliedFacets: {}, limit: PAGE, offset, searchText: `${q} India` };
+      const page = await postJson<{ total?: number; jobPostings?: ListItem[] }>(`${api}/jobs`, body, { retries: 1 }).catch((e) => refused(e, site.company));
       if (offset === 0) total = page.total ?? 0;
       for (const p of page.jobPostings ?? []) found.set(p.externalPath, p);
       if (!page.jobPostings?.length) break;
+      await pause();
     }
   }
   // Open a posting only if its title could fit and it may be in India ("3 Locations" might be).
   const wanted = [...found.values()].filter((p) => titleOk(p.title) && (!p.locationsText || INDIA_HINT.test(p.locationsText)));
   let complete = true;
-  const jobs = await mapLimit(wanted, 4, async (p) => {
+  const jobs = await mapLimit(wanted, 2, async (p) => {
     try {
+      await pause();
       return parseWorkdayJob(await getJson<WorkdayJob>(`${api}${p.externalPath}`), site.company, tenant);
     } catch {
       complete = false; // a posting we couldn't read must not be closed as gone

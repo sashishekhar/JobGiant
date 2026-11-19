@@ -10,6 +10,11 @@ import { referralRank } from "./referral";
  * For a referral ask (big companies, see referral.ts): engineers, then engineering managers.
  * Everyone else is skipped.
  *
+ * Location: referral asks only go to people in India, nearest first (the job's
+ * city, then anywhere in India); no one in India means no ask. Hiring emails look
+ * in India first when the role or company is here, then anywhere (a founder abroad
+ * still decides). Person.sourceUrl records where a contact was found.
+ *
  * Env: HUNTER_API_KEY (hunter.io → API).
  */
 
@@ -91,9 +96,13 @@ export function pickContacts(emails: HunterEmail[], max = 3, purpose: Purpose = 
 export const trustedAddress = (c: Pick<Contact, "method" | "verification" | "confidence">) =>
   c.method === "public" || c.verification === "verified" || (c.confidence ?? 0) >= 90;
 
-async function hunter<T>(path: string, params: Record<string, string>): Promise<T> {
+/** GET with query parameters; POST (JSON body) when a body is given, which Hunter needs for its location filter. */
+async function hunter<T>(path: string, params: Record<string, string>, post?: Record<string, unknown>): Promise<T> {
   const url = `${HUNTER}${path}?${new URLSearchParams({ ...params, api_key: process.env.HUNTER_API_KEY! })}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(30_000),
+    ...(post ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...params, ...post }) } : {}),
+  });
   const body = (await res.json().catch(() => ({}))) as { data?: T; errors?: { id?: string; details?: string }[] };
   if (res.ok && body.data) return body.data;
   const detail = body.errors?.map((e) => e.details ?? e.id).join("; ") ?? "";
@@ -101,7 +110,19 @@ async function hunter<T>(path: string, params: Record<string, string>): Promise<
   if (res.status === 429 || /usage_exceeded|exceeded|quota|upgrade/i.test(`${body.errors?.map((e) => e.id).join(" ")} ${detail}`)) {
     throw new HunterQuotaError(`Hunter: ${detail || "out of credits"}`);
   }
-  throw new Error(`Hunter ${path} → ${res.status}: ${detail}`);
+  // Hunter's own outage (502 from Cloudflare, ...): no lookups tonight, drafting carries on.
+  if (res.status >= 500) throw new HunterQuotaError(`Hunter is unavailable (HTTP ${res.status}); lookups wait for the next night`);
+  throw new HunterRequestError(res.status, `Hunter ${path} → ${res.status}: ${detail}`);
+}
+
+/** Hunter refused a request (e.g. a filter it doesn't accept). */
+class HunterRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 /** Searches left this month, or null if Hunter doesn't say. */
@@ -111,26 +132,98 @@ export async function hunterSearchesLeft(): Promise<number | null> {
   return s?.available !== undefined ? Math.max(0, s.available - (s.used ?? 0)) : null;
 }
 
-async function save(companyId: number, c: Contact): Promise<void> {
-  const existing = await prisma.emailAddr.findUnique({ where: { address: c.email } });
-  if (existing) return;
+// ---------- where people are ----------
+
+/** A place to look for contacts: country as an ISO code ("IN"), city as Hunter spells it. */
+export interface Place {
+  country: string;
+  city?: string;
+}
+
+// Job locations name a city, an alias, or just a state code ("KA, India", "TS, India").
+const CITIES: [RegExp, string[]][] = [
+  [/\b(bengaluru|bangalore)\b|\bKA\b|karnataka/i, ["Bengaluru", "Bangalore"]],
+  [/\bhyderabad\b|\b(TS|TG)\b|telangana/i, ["Hyderabad"]],
+  [/\bpune\b/i, ["Pune"]],
+  [/\b(mumbai|bombay)\b/i, ["Mumbai"]],
+  [/\b(gurugram|gurgaon)\b|\bHR\b|haryana/i, ["Gurugram", "Gurgaon"]],
+  [/\bnoida\b/i, ["Noida"]],
+  [/\bdelhi\b|\bDL\b/i, ["New Delhi", "Delhi"]],
+  [/\b(chennai|madras)\b|\bTN\b|tamil nadu/i, ["Chennai"]],
+  [/\b(kolkata|calcutta)\b|\bWB\b|west bengal/i, ["Kolkata"]],
+  [/\bahmedabad\b/i, ["Ahmedabad"]],
+];
+
+/**
+ * Where to look for someone at a company, nearest first: the job's city, then
+ * anywhere in India. People abroad rarely answer a cold ask about a role in India.
+ */
+export function placesFor(location: string | null | undefined): Place[] {
+  const cities = CITIES.find(([re]) => re.test(location ?? ""))?.[1] ?? [];
+  return [...cities.map((city) => ({ country: "IN", city })), { country: "IN" }];
+}
+
+const placeText = (p: Place) => [p.city, p.country].filter(Boolean).join(", ");
+/** Person.sourceUrl records where Hunter found them: "hunter.io · Bengaluru, IN". */
+const sourceFor = (c: Contact, place: Place | null) => (c.method !== "hunter" ? null : place ? `hunter.io · ${placeText(place)}` : "hunter.io");
+/** Found by a search limited to India (people found before location search existed are unknown). */
+export const foundInIndia = (sourceUrl: string | null | undefined) => /· (.+, )?IN$/.test(sourceUrl ?? "");
+
+async function save(companyId: number, c: Contact, place: Place | null = null): Promise<void> {
+  const existing = await prisma.emailAddr.findUnique({ where: { address: c.email }, include: { person: true } });
+  if (existing) {
+    // Seen again by a search limited to India: now we know where they are.
+    if (place && !foundInIndia(existing.person.sourceUrl)) await prisma.person.update({ where: { id: existing.personId }, data: { sourceUrl: sourceFor(c, place) } });
+    return;
+  }
   const person = (await prisma.person.findFirst({ where: { companyId, name: c.name } })) ??
-    (await prisma.person.create({ data: { companyId, name: c.name, role: c.role, linkedinUrl: c.linkedinUrl, sourceUrl: c.method === "hunter" ? "hunter.io" : null } }));
+    (await prisma.person.create({ data: { companyId, name: c.name, role: c.role, linkedinUrl: c.linkedinUrl, sourceUrl: sourceFor(c, place) } }));
   await prisma.emailAddr.create({ data: { personId: person.id, address: c.email, method: c.method, verification: c.verification, confidence: c.confidence } });
 }
 
 type DomainSearch = { pattern?: string | null; emails?: HunterEmail[] };
 
+/** One domain search, limited to a place when given (Hunter's location filter needs a POST). */
+async function domainSearch(params: Record<string, string>, place: Place | null): Promise<DomainSearch> {
+  return place ? hunter<DomainSearch>("/domain-search", params, { location: { include: [place] } }) : hunter<DomainSearch>("/domain-search", params);
+}
+
 /** Engineers at a domain: Hunter filtered to engineering, falling back to everyone if it rejects the filter. */
-async function searchEngineers(domain: string): Promise<DomainSearch> {
+async function searchEngineers(domain: string, place: Place | null): Promise<DomainSearch> {
   const base = { domain, type: "personal", limit: "10" };
   try {
-    return await hunter<DomainSearch>("/domain-search", { ...base, department: "it,engineering", seniority: "junior,senior" });
+    return await domainSearch({ ...base, department: "it,engineering", seniority: "junior,senior" }, place);
   } catch (err) {
     if (!(err instanceof HunterFilterError)) throw err;
     log.warn(`Hunter rejected the engineering filter (${err.message}); searching without it`);
-    return hunter<DomainSearch>("/domain-search", base);
+    return domainSearch(base, place);
   }
+}
+
+/**
+ * Tries each place in order and stops at the first that has anyone. A search that
+ * finds nobody doesn't use a Hunter credit, so this costs one search at most.
+ * null in the list = anywhere.
+ */
+async function searchNearest(
+  places: (Place | null)[],
+  search: (place: Place | null) => Promise<DomainSearch>,
+): Promise<{ data: DomainSearch; place: Place | null; complete: boolean }> {
+  let last: DomainSearch = {};
+  let complete = true;
+  for (const place of places) {
+    try {
+      last = await search(place);
+    } catch (err) {
+      // A place Hunter won't search by: skip it (never widen to "anywhere" for it), and search again another night.
+      if (!(err instanceof HunterRequestError) || !place) throw err;
+      log.warn(`Hunter rejected the location filter ${placeText(place)}: ${err.message}`);
+      complete = false;
+      continue;
+    }
+    if (last.emails?.length) return { data: last, place, complete };
+  }
+  return { data: last, place: null, complete };
 }
 
 /**
@@ -140,15 +233,23 @@ async function searchEngineers(domain: string): Promise<DomainSearch> {
  */
 export async function findPeople(
   company: { id: number; name: string; domain: string | null; hiringEmail: string | null; peopleCheckedAt: Date | null; referralCheckedAt: Date | null },
-  opts: { hunter: boolean; purpose?: Purpose },
+  opts: {
+    hunter: boolean;
+    purpose?: Purpose;
+    /** Nearest first (see placesFor). Referral asks only ever look here; hiring emails fall back to anywhere. */
+    places?: Place[];
+  },
 ): Promise<number> {
   if (opts.purpose === "referral") {
     if (opts.hunter && !company.referralCheckedAt && company.domain && hunterConfigured()) {
-      const data = await searchEngineers(company.domain);
+      const places = opts.places?.length ? opts.places : [{ country: "IN" }];
+      const { data, place, complete } = await searchNearest(places, (p) => searchEngineers(company.domain!, p));
       const contacts = pickContacts(data.emails ?? [], 3, "referral");
-      for (const c of contacts) await save(company.id, c);
-      await prisma.company.update({ where: { id: company.id }, data: { referralCheckedAt: new Date(), emailPattern: data.pattern ?? undefined } });
-      log.info(`${company.name}: ${data.emails?.length ?? 0} engineers on Hunter, ${contacts.length} to ask for a referral`);
+      for (const c of contacts) await save(company.id, c, place);
+      if (complete || contacts.length) {
+        await prisma.company.update({ where: { id: company.id }, data: { referralCheckedAt: new Date(), emailPattern: data.pattern ?? undefined } });
+      }
+      log.info(`${company.name}: ${contacts.length} engineer(s) to ask for a referral${place ? ` in ${placeText(place)}` : " (nobody in India on Hunter)"}`);
     }
     return prisma.emailAddr.count({ where: { person: { companyId: company.id }, verification: { not: "bounced" } } });
   }
@@ -166,11 +267,14 @@ export async function findPeople(
     });
   }
   if (opts.hunter && !company.peopleCheckedAt && company.domain && hunterConfigured()) {
-    const data = await hunter<{ pattern?: string | null; emails?: HunterEmail[] }>("/domain-search", { domain: company.domain, type: "personal", limit: "10" });
+    // India first when the role or company is here; a founder or engineering leader anywhere still decides.
+    const places = [...(opts.places ?? []), null];
+    const params = { domain: company.domain, type: "personal", limit: "10" };
+    const { data, place } = await searchNearest(places, (p) => domainSearch(params, p)); // ends with "anywhere", so always complete
     const contacts = pickContacts(data.emails ?? []);
-    for (const c of contacts) await save(company.id, c);
+    for (const c of contacts) await save(company.id, c, place);
     await prisma.company.update({ where: { id: company.id }, data: { peopleCheckedAt: new Date(), emailPattern: data.pattern ?? null } });
-    log.info(`${company.name}: ${data.emails?.length ?? 0} people on Hunter, ${contacts.length} worth emailing`);
+    log.info(`${company.name}: ${data.emails?.length ?? 0} people on Hunter${place ? ` in ${placeText(place)}` : ""}, ${contacts.length} worth emailing`);
   }
   return prisma.emailAddr.count({ where: { person: { companyId: company.id }, verification: { not: "bounced" } } });
 }

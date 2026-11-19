@@ -8,7 +8,7 @@ import { domainOf } from "@/radar/detect";
 import { findWebsites } from "@/radar/sources";
 import { candidateSummary } from "@/rank/review";
 import { draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
-import { findPeople, hunterConfigured, HunterQuotaError, hunterSearchesLeft, rankFor, trustedAddress, type Purpose } from "./people";
+import { findPeople, foundInIndia, hunterConfigured, HunterQuotaError, hunterSearchesLeft, placesFor, rankFor, trustedAddress, type Place, type Purpose } from "./people";
 import { isReferralCompany, type ReferralConfig } from "./referral";
 
 /**
@@ -94,7 +94,7 @@ type CompanyRow = Company & { _count: { people: number } };
 
 interface Target {
   company: CompanyRow;
-  job: { id: number; title: string; url: string; status: string; jdText: string; review: Prisma.JsonValue; referredBy: string | null; referralHoldUntil: Date | null } | null;
+  job: { id: number; title: string; url: string; status: string; jdText: string; review: Prisma.JsonValue; referredBy: string | null; referralHoldUntil: Date | null; locationRaw: string | null } | null;
   purpose: Purpose; // "referral" only for a job at a big company
 }
 
@@ -106,7 +106,8 @@ const triageOf = (c: Company): Triage | null => {
 /** Companies to write to, best first: ones with a job on your shortlist, then the radar's best prospects. */
 async function pickTargets(cfg: { min_radar_score: number; recontact_after_days: number; referrals: ReferralConfig }): Promise<Target[]> {
   const recent = await prisma.outreach.findMany({
-    where: { createdAt: { gte: new Date(Date.now() - cfg.recontact_after_days * DAY) }, status: { not: "bounced" } },
+    // A draft you discarded doesn't count: someone else at the company can still be asked.
+    where: { createdAt: { gte: new Date(Date.now() - cfg.recontact_after_days * DAY) }, status: { notIn: ["bounced", "skipped"] } },
     select: { person: { select: { companyId: true } } },
   });
   const skip = new Set(recent.map((r) => r.person.companyId));
@@ -214,7 +215,9 @@ function companyFacts(t: Target): EmailFacts {
  */
 async function bestContact(companyId: number, purpose: Purpose) {
   const rankOf = rankFor(purpose);
-  const people = await prisma.person.findMany({ where: { companyId }, include: { emails: true, _count: { select: { outreach: true } } } });
+  const all = await prisma.person.findMany({ where: { companyId }, include: { emails: true, _count: { select: { outreach: true } } } });
+  // Referral asks go only to people found in India: someone abroad rarely answers about a role here.
+  const people = purpose === "referral" ? all.filter((p) => foundInIndia(p.sourceUrl)) : all;
   const addresses = people.flatMap((p) => p.emails.map((e) => e.address));
   const suppressed = new Set((await prisma.suppression.findMany({ where: { email: { in: addresses } } })).map((s) => s.email));
   return people
@@ -225,7 +228,25 @@ async function bestContact(companyId: number, purpose: Purpose) {
         .map((e) => ({ person: p, email: e, rank: e.method === "public" ? (purpose === "hiring" ? 0 : null) : rankOf(p.role) })),
     )
     .filter((x): x is typeof x & { rank: number } => x.rank !== null)
-    .sort((a, b) => a.rank - b.rank || (b.email.confidence ?? 0) - (a.email.confidence ?? 0))[0];
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        Number(foundInIndia(b.person.sourceUrl)) - Number(foundInIndia(a.person.sourceUrl)) ||
+        (b.email.confidence ?? 0) - (a.email.confidence ?? 0),
+    )[0];
+}
+
+/**
+ * Where to look for contacts for a target, nearest first. Referral asks: the job's
+ * city, then India. Hiring emails: India first when the role or the company is here.
+ */
+function placesForTarget(t: Target): Place[] | undefined {
+  const loc = t.job?.locationRaw ?? "";
+  if (t.purpose === "referral") return placesFor(loc);
+  const indianRole = /\bindia\b/i.test(loc) || placesFor(loc).length > 1;
+  if (indianRole) return placesFor(loc);
+  if (t.company.hqCountry === "IN" || t.company.indiaPresence) return [{ country: "IN" }];
+  return undefined;
 }
 
 async function writeFirstEmails(
@@ -256,12 +277,12 @@ async function writeFirstEmails(
     const lookup = hunter && !checked && Boolean(c.domain) && stats.lookedUp < cfg.hunter_lookups_per_night;
     if (!lookup && (referral || !c.hiringEmail) && c._count.people === 0) continue; // nobody to write to (yet)
     try {
-      await findPeople(c, { hunter: lookup, purpose: t.purpose });
+      await findPeople(c, { hunter: lookup, purpose: t.purpose, places: placesForTarget(t) });
       if (lookup) stats.lookedUp++;
     } catch (err) {
       if (!(err instanceof HunterQuotaError)) throw err;
-      hunter = false;
-      stats.stoppedBy = "Hunter credits used up for this month";
+      hunter = false; // out of credits or Hunter is down: no more lookups tonight, drafts from known contacts go on
+      stats.stoppedBy = err.message;
     }
     const contact = await bestContact(c.id, t.purpose);
     if (!contact) continue;

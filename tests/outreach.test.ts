@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Profile } from "@/lib/config";
 import { factsText, followupEmail, frameEmail, lintEmail, OPT_OUT, stripFrame } from "@/outreach/compose";
-import { contactRank, pickContacts, trustedAddress } from "@/outreach/people";
+import { contactRank, foundInIndia, pickContacts, placesFor, trustedAddress } from "@/outreach/people";
 import { isReferralCompany, referralRank } from "@/outreach/referral";
 
 const profile = {
@@ -189,5 +189,23 @@ describe("referrals", () => {
     const f = followupEmail({ firstName: "Dev", company: "Big", profile, original: { sentAt: new Date("2026-11-01"), body }, referralFor: "Backend Engineer" });
     assert.match(f, /about the Backend Engineer role at Big/);
     assert.match(f, /referring me/);
+  });
+});
+
+describe("where to look for contacts", () => {
+  it("the job's city first, then anywhere in India", () => {
+    assert.deepEqual(placesFor("Hyderabad, Telangana, India"), [{ country: "IN", city: "Hyderabad" }, { country: "IN" }]);
+    assert.deepEqual(placesFor("Bangalore, India")[0], { country: "IN", city: "Bengaluru" });
+  });
+  it("reads state codes that job sites use for cities", () => {
+    assert.equal(placesFor("KA, India")[0]?.city, "Bengaluru");
+    assert.equal(placesFor("TS, India")[0]?.city, "Hyderabad");
+  });
+  it("falls back to India when no city is named", () => assert.deepEqual(placesFor("Remote, India"), [{ country: "IN" }]));
+  it("only trusts contacts found by a search limited to India", () => {
+    assert.equal(foundInIndia("hunter.io · Bengaluru, IN"), true);
+    assert.equal(foundInIndia("hunter.io · IN"), true);
+    assert.equal(foundInIndia("hunter.io"), false, "found before location search: unknown");
+    assert.equal(foundInIndia(null), false);
   });
 });

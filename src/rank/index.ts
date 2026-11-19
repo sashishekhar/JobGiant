@@ -189,13 +189,21 @@ function applyReview(a: Assessment, r: Review, job: JobRow, ctx: Ctx): Assessmen
 // The company's own listing (ATS board or careers site) is the canonical copy of a posting.
 const SOURCE_PRIORITY: Record<string, number> = Object.fromEntries(COMPANY_BOARDS.map((s) => [s, 0]));
 
+// Jobs you're already handling (or turned down). They win their duplicate group, so the same
+// posting arriving from another source never becomes a second application or kit.
+const HANDLED_STATUSES = ["applied", "manual", "dismissed"];
+const handledRank = (status: string) => (status === "applied" ? 0 : HANDLED_STATUSES.includes(status) || status === "tailored" ? 1 : 2);
+
+type DupRow = { id: number; companyId: number; title: string; source: string; status: string; jdText: string };
+
 /**
  * The same posting often arrives from several sources (LinkedIn + Indeed +
- * Naukri ...), or once per city. Keep one per company + title: the company's
- * own board first, then the longest description. Returns the ids to skip.
+ * Naukri ...), or once per city. Keep one per company + title: the one you're
+ * already handling, then the company's own listing, then the longest
+ * description. Returns the ids to skip.
  */
-function findDuplicates(jobs: JobRow[]): Set<number> {
-  const groups = new Map<string, JobRow[]>();
+export function findDuplicates(jobs: DupRow[]): Set<number> {
+  const groups = new Map<string, DupRow[]>();
   for (const j of jobs) {
     const title = j.title.toLowerCase().replace(/\(.*?\)|remote|hybrid|onsite|[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
     const key = `${j.companyId}|${title}`;
@@ -204,7 +212,13 @@ function findDuplicates(jobs: JobRow[]): Set<number> {
   const dupes = new Set<number>();
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    group.sort((a, b) => (SOURCE_PRIORITY[a.source] ?? 1) - (SOURCE_PRIORITY[b.source] ?? 1) || b.jdText.length - a.jdText.length);
+    group.sort(
+      (a, b) =>
+        handledRank(a.status) - handledRank(b.status) ||
+        (SOURCE_PRIORITY[a.source] ?? 1) - (SOURCE_PRIORITY[b.source] ?? 1) ||
+        b.jdText.length - a.jdText.length ||
+        a.id - b.id, // full tie: the older one, so the pick doesn't flip night to night
+    );
     for (const j of group.slice(1)) dupes.add(j.id);
   }
   return dupes;
@@ -260,7 +274,12 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
     include: { company: { select: { name: true, payTier: true, blocked: true } }, _count: { select: { resumes: true } } },
   });
   for (const j of jobs) j.company.payTier = tierChanges.get(j.companyId) ?? j.company.payTier; // dry run: nothing was written
-  const duplicates = findDuplicates(jobs);
+  // Jobs you're handling aren't re-ranked, but they count when spotting duplicates.
+  const handled = await prisma.job.findMany({
+    where: { closedAt: null, status: { in: HANDLED_STATUSES } },
+    select: { id: true, companyId: true, title: true, source: true, status: true, jdText: true, company: { select: { name: true } } },
+  });
+  const duplicates = findDuplicates([...jobs, ...handled]);
   const assessed = new Map(jobs.map((j) => [j.id, assess(j, ctx, duplicates.has(j.id))]));
 
   // Reviews already on file stay valid until the description or the prompt changes.
@@ -361,6 +380,14 @@ export async function runRank(opts: { dryRun?: boolean } = {}): Promise<RankStat
       },
     });
   });
+
+  // An "apply by hand" job that turned out to be a copy of one you're also handling retires
+  // (applied and dismissed jobs are never touched).
+  const retired = handled.filter((j) => j.status === "manual" && duplicates.has(j.id));
+  for (const j of retired) moves.push({ id: j.id, company: j.company.name, title: j.title, from: j.status, to: "skipped", eligibility: "duplicate", salary: "", fit: null });
+  if (!dryRun && retired.length) {
+    await prisma.job.updateMany({ where: { id: { in: retired.map((j) => j.id) }, status: "manual" }, data: { status: "skipped", eligibility: "duplicate" } });
+  }
 
   log.info(
     `${dryRun ? "dry run: " : ""}ranked ${stats.ranked}: shortlisted ${stats.shortlisted}, unknown salary ${stats.unknownSalary}, ` +

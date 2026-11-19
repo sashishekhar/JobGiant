@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { findDuplicates } from "@/rank";
 import { classifyLocation, type LocationInput } from "@/rank/location";
 import { payDoubt } from "@/rank/review";
 import { inferMissing, judgeSalary, parseSalaryText, type SalaryFloors } from "@/rank/salary";
@@ -213,4 +214,17 @@ describe("skills", () => {
     assert.equal(skillsCoverage("Java, Spring Boot, Kafka", "Backend Engineer", mine), 0);
     assert.equal(skillsCoverage("Great culture.", "Engineer", mine), 0.5);
   });
+});
+
+describe("duplicates", () => {
+  const row = (id: number, source: string, status: string, jd = "x".repeat(100)) => ({ id, companyId: 7, title: "Backend Engineer (Fresh grad, India)", source, status, jdText: jd });
+  it("keeps the company's own listing over a job-site copy", () =>
+    assert.deepEqual([...findDuplicates([row(1, "linkedin", "new", "x".repeat(500)), row(2, "ashby", "new")])], [1]));
+  it("keeps the copy you're already handling, so no second application is made", () => {
+    assert.deepEqual([...findDuplicates([row(1, "wellfound", "applied"), row(2, "ashby", "new")])], [2]);
+    assert.deepEqual([...findDuplicates([row(1, "wellfound", "dismissed"), row(2, "ashby", "new")])], [2]);
+  });
+  it("between two kits, keeps the company's own", () => assert.deepEqual([...findDuplicates([row(2701, "wellfound", "manual"), row(3448, "ashby", "manual")])], [2701]));
+  it("leaves other titles and companies alone", () =>
+    assert.equal(findDuplicates([row(1, "linkedin", "new"), { ...row(2, "ashby", "new"), title: "Frontend Engineer" }, { ...row(3, "ashby", "new"), companyId: 8 }]).size, 0));
 });

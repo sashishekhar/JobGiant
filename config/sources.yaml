@@ -24,6 +24,19 @@ jobspy:
     - { term: "software developer", sites: [indeed] }
     - { term: "frontend developer", sites: [indeed] }
     - { term: "backend developer", sites: [indeed] }
+    - { term: "full stack engineer", sites: [indeed] }
+    - { term: "SDE 1", sites: [indeed] }
+    - { term: "backend engineer", sites: [indeed] }
+    - { term: "frontend engineer", sites: [indeed] }
+    - { term: "react developer", sites: [indeed] }
+    - { term: "node.js developer", sites: [indeed] }
+    - { term: "python developer", sites: [indeed] }
+    - { term: "AI engineer", sites: [indeed] }
+    - { term: "LLM engineer", sites: [indeed] }
+    - { term: "generative AI engineer", sites: [indeed] }
+    - { term: "founding engineer", sites: [indeed] }
+    - { term: "product engineer", sites: [indeed] }
+    - { term: "forward deployed engineer", sites: [indeed] }
 
 # apify: sites without a working open-source scraper, through paid Apify actors.
 # Every run is skipped once the Apify account's usage this month reaches
@@ -36,27 +49,51 @@ apify:
   monthly_budget_usd: 4.5
   runs:
     # LinkedIn blocks GitHub's servers for JobSpy. This actor bills ~$0.125 per run
-    # (150 rows, and every run fills them). The window can only be 1, 7 or 30 days, so
-    # each search runs every 3rd night over 7 days; two searches with different keywords
-    # find more distinct jobs than one search run more often. ≈ $1.25/month each
-    - name: linkedin
+    # (150 rows, and every run fills them, however many keywords). The window can only
+    # be 1, 7 or 30 days, so each search runs every 4th night over 7 days: three searches
+    # for three groups of roles find more distinct jobs than fewer searches run more
+    # often. ≈ $0.95/month each, $2.80 for the three.
+    - name: linkedin # core software roles
       actor: cheap_scraper~linkedin-job-scraper
       parser: linkedin
-      every_days: 3
+      every_days: 4
       input:
-        keyword: ["software engineer", "full stack developer"]
+        keyword: ["software engineer", "software development engineer", "SDE 1", "full stack engineer", "full stack developer", "generalist software engineer"]
         location: India
         publishedAt: r604800 # last 7 days (allowed: r86400, r604800, r2592000)
         experienceLevel: [internship, entry-level, associate]
         jobTitleExclude: [senior, sr, staff, lead, principal, manager, director, architect]
         excludeRecruitingAgencies: true
         maxItems: 150
-    - name: linkedin-more
+    - name: linkedin-more # web stack
       actor: cheap_scraper~linkedin-job-scraper
       parser: linkedin
-      every_days: 3
+      every_days: 4
       input:
-        keyword: ["software developer", "frontend developer", "backend developer"]
+        keyword: ["backend engineer", "frontend engineer", "react developer", "node.js engineer", "python developer", "UI engineer", "software developer"]
+        location: India
+        publishedAt: r604800
+        experienceLevel: [internship, entry-level, associate]
+        jobTitleExclude: [senior, sr, staff, lead, principal, manager, director, architect]
+        excludeRecruitingAgencies: true
+        maxItems: 150
+    - name: linkedin-ai # AI, product and early-stage roles
+      actor: cheap_scraper~linkedin-job-scraper
+      parser: linkedin
+      every_days: 4
+      input:
+        keyword:
+          - AI engineer
+          - applied AI engineer
+          - LLM engineer
+          - GenAI engineer
+          - AI product engineer
+          - AI implementation engineer
+          - AI evaluation engineer
+          - AI solutions engineer
+          - forward deployed engineer
+          - founding engineer
+          - product engineer
         location: India
         publishedAt: r604800
         experienceLevel: [internship, entry-level, associate]
@@ -69,7 +106,17 @@ apify:
       actor: getascraper~india-job-inventory-feed
       parser: india_feed
       every_days: 1
-      keywords: ["software engineer", "full stack developer", "frontend developer", "backend developer", "software engineer fresher"]
+      keywords:
+        - software engineer
+        - full stack engineer
+        - AI engineer
+        - frontend developer
+        - backend developer
+        - founding engineer
+        - LLM engineer
+        - product engineer
+        - react developer
+        - software engineer fresher
       input: { sources: [wellfound, hirist], includeDetails: true, maxTotalRows: 40 }
 
     # Internshala internships, ~$0.007/row; most stipends are below the floor. ≈ $1/month
@@ -98,7 +145,7 @@ radar:
 #              skipped while refused; their jobs still come through LinkedIn / Indeed.
 #   amazon / google / atlassian: their own sites (Google: early-career and intern levels)
 careers:
-  - { company: Google, type: google }
+  - { company: Google, type: google, searches: ["software engineer", "software developer", "AI engineer"] }
   - { company: Amazon, type: amazon }
   - { company: Atlassian, type: atlassian }
   - { company: Salesforce, type: workday, url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site" }

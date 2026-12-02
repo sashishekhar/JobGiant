@@ -118,3 +118,18 @@ describe("text helpers", () => {
     assert.equal(companySlug("Café Labs Pvt. Ltd."), "cafe-labs");
   });
 });
+
+describe("the roles you asked to be searched", () => {
+  const wanted = [
+    "Full Stack Engineer", "Software Engineer (Full Stack)", "Product Engineer", "AI Engineer", "Applied AI Engineer", "LLM Engineer",
+    "GenAI Engineer", "Gen AI Engineer", "AI Product Engineer", "Full Stack AI Engineer", "Founding Engineer (AI)", "SDE-1", "Software Engineer I",
+    "Software Development Engineer", "Backend Engineer", "Python Developer (FastAPI)", "Node.js Engineer", "Frontend Engineer", "React Developer",
+    "UI Engineer", "Forward Deployed Engineer", "Solutions Engineer (AI)", "AI Implementation Engineer", "AI Evaluation Engineer",
+    "LLM Quality Engineer", "AI Reliability Engineer", "Founding Engineer", "Generalist Software Engineer", "Early-stage Engineer",
+  ];
+  for (const title of wanted) it(`keeps "${title}"`, () => assert.equal(prefilter(job({ title }), rules), null));
+  it("still drops senior and non-engineering versions", () => {
+    for (const title of ["Senior AI Engineer", "Lead LLM Engineer", "AI Engineering Manager", "Solutions Engineer", "Staff Founding Engineer", "QA Engineer (AI)"])
+      assert.equal(prefilter(job({ title }), rules), "title", title);
+  });
+});

@@ -26,12 +26,19 @@ roles:
     - graduate
     - engineer i\b
     - associate software
-    - founding engineer
+    - \bfounding\b.{0,30}\bengineer\b # Founding Engineer, Founding Full Stack Engineer
+    - \bearly[- ]stage\b.{0,20}\bengineer\b
+    - \bgeneralist\b.{0,20}\bengineer\b
     - member of technical staff
     - product engineer
-    - \b(ai|ml|llm|applied ai|genai) engineer\b
+    - \b(ai|ml|llm|genai|gen ai|applied ai)\b.{0,30}\bengineer\b # AI / LLM / GenAI Engineer, AI Implementation / Evaluation / Reliability Engineer, LLM Quality Engineer
+    - \b(solutions?|implementation|deployment|evaluation|reliability|quality)\s+engineer\b.{0,30}\b(ai|genai|gen ai|llm|ml)\b # Solutions Engineer (AI)
     - forward[- ]deployed engineer
     - platform engineer
+    - \bnode(\.?js)? (engineer|developer)\b
+    - \breact(\.?js)? (engineer|developer)\b
+    - \bpython (engineer|developer)\b
+    - \bui engineer\b
     # engineering internships (only used when include_internships is true)
     - \b(software|sde|swe|engineering|developer|development|full[- ]?stack|front[- ]?end|back[- ]?end|web|ai|ml|tech)\b.*\bintern(ship)?\b
     - \bintern(ship)?\b.*\b(software|sde|swe|engineering|developer|development|full[- ]?stack|front[- ]?end|back[- ]?end|web|ai|ml|tech)\b

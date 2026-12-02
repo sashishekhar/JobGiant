@@ -238,13 +238,16 @@ export async function findPeople(
     purpose?: Purpose;
     /** Nearest first (see placesFor). Referral asks only ever look here; hiring emails fall back to anywhere. */
     places?: Place[];
+    /** Referral asks: people to keep from a search (a job is asked about in waves, up to 5 people). */
+    maxContacts?: number;
   },
 ): Promise<number> {
   if (opts.purpose === "referral") {
-    if (opts.hunter && !company.referralCheckedAt && company.domain && hunterConfigured()) {
+    // The caller decides when a search is due: never searched, or everyone found has been asked.
+    if (opts.hunter && company.domain && hunterConfigured()) {
       const places = opts.places?.length ? opts.places : [{ country: "IN" }];
       const { data, place, complete } = await searchNearest(places, (p) => searchEngineers(company.domain!, p));
-      const contacts = pickContacts(data.emails ?? [], 3, "referral");
+      const contacts = pickContacts(data.emails ?? [], opts.maxContacts ?? 5, "referral");
       for (const c of contacts) await save(company.id, c, place);
       if (complete || contacts.length) {
         await prisma.company.update({ where: { id: company.id }, data: { referralCheckedAt: new Date(), emailPattern: data.pattern ?? undefined } });

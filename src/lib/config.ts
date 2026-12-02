@@ -105,6 +105,10 @@ const FiltersSchema = z.object({
       pay_tiers: z.array(z.enum(["T1", "T2", "T3"])),
       min_team_size: z.number().int().positive(),
       hold_days: z.number().int().min(0),
+      first_wave: z.number().int().min(1).default(3), // people asked at once about a job
+      next_wave: z.number().int().min(1).default(2), // more people when nobody answered...
+      next_wave_after_days: z.number().int().min(1).default(5), // ...this long after you sent the last ask
+      max_asks_per_job: z.number().int().min(1).default(5),
     }),
   }),
   schedule: z.object({

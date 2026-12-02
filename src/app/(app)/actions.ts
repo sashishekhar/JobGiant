@@ -101,6 +101,10 @@ export async function markOutreachAction(form: FormData): Promise<void> {
       }),
       ...(referrer ? [prisma.job.update({ where: { id: row.jobId! }, data: { referredBy: referrer.name } })] : []),
       prisma.outreach.updateMany({ where: { personId: row.personId, status: "drafted", kind: "followup" }, data: { status: "skipped", reviewNote: "they already answered" } }),
+      // Someone answered a referral ask: the rest of that job's wave isn't needed.
+      ...((outcome === "replied" || outcome === "referred") && row.purpose === "referral" && row.jobId
+        ? [prisma.outreach.updateMany({ where: { jobId: row.jobId, purpose: "referral", status: "drafted" }, data: { status: "skipped", reviewNote: "someone already answered about this job" } })]
+        : []),
       ...(outcome === "replied" || outcome === "referred"
         ? []
         : [prisma.suppression.upsert({ where: { email: row.toEmail }, create: { email: row.toEmail, reason: outcome }, update: { reason: outcome } })]),
@@ -119,6 +123,11 @@ export async function setReferredByAction(form: FormData): Promise<void> {
   if (!Number.isInteger(id)) return;
   const name = String(form.get("referredBy") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   await prisma.job.update({ where: { id }, data: { referredBy: name || null } });
+  // You have a referral: asks for this job you haven't sent yet are no longer needed.
+  if (name) {
+    await prisma.outreach.updateMany({ where: { jobId: id, purpose: "referral", status: "drafted" }, data: { status: "skipped", reviewNote: "you already have a referral for this job" } });
+    revalidatePath("/outreach");
+  }
   revalidatePath("/shortlist");
   revalidatePath(`/jobs/${id}/apply`);
 }

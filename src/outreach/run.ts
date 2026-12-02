@@ -9,7 +9,7 @@ import { findWebsites } from "@/radar/sources";
 import { candidateSummary } from "@/rank/review";
 import { draftEmail, followupEmail, frameEmail, TRIAGE_VERSION, triageCompanies, type EmailFacts, type Triage } from "./compose";
 import { findPeople, foundInIndia, hunterConfigured, HunterQuotaError, hunterSearchesLeft, placesFor, rankFor, trustedAddress, type Place, type Purpose } from "./people";
-import { isReferralCompany, type ReferralConfig } from "./referral";
+import { asksWanted, isReferralCompany, NO_ASKS, type AskState, type ReferralConfig } from "./referral";
 
 /**
  * Hiring-manager outreach, every night:
@@ -63,9 +63,14 @@ const firstName = (person: { name: string }, method: string) => (method === "pub
 async function writeFollowups(profile: Profile, followupDays: number, stats: OutreachStats): Promise<void> {
   const sent = await prisma.outreach.findMany({
     where: { kind: "initial", status: "sent", followups: 0, sentAt: { not: null } },
-    include: { person: { include: { company: true, emails: true } }, job: { select: { title: true } } },
+    include: { person: { include: { company: true, emails: true } }, job: { select: { title: true, referredBy: true } } },
   });
+  // Once anyone answered a referral ask about a job (or you have a referral), the others aren't chased.
+  const answered = new Set(
+    (await prisma.outreach.findMany({ where: { purpose: "referral", status: "replied", jobId: { not: null } }, select: { jobId: true } })).map((r) => r.jobId!),
+  );
   for (const o of sent) {
+    if (o.purpose === "referral" && o.jobId && (o.job?.referredBy || answered.has(o.jobId))) continue;
     const due = new Date(o.sentAt!.getTime() + followupDays * DAY);
     if (due.getTime() > Date.now()) {
       if (!o.followupDue) await setStatus(o.id, { followupDue: due }); // shown in the app
@@ -96,6 +101,25 @@ interface Target {
   company: CompanyRow;
   job: { id: number; title: string; url: string; status: string; jdText: string; review: Prisma.JsonValue; referredBy: string | null; referralHoldUntil: Date | null; locationRaw: string | null } | null;
   purpose: Purpose; // "referral" only for a job at a big company
+  asks: number; // people to write to tonight: 1 for a hiring email, a wave for a referral (referral.ts)
+}
+
+/** Referral asks made so far, per job (discarded and bounced ones don't count). */
+async function referralAskStates(): Promise<Map<number, AskState>> {
+  const rows = await prisma.outreach.findMany({
+    where: { purpose: "referral", kind: "initial", jobId: { not: null }, status: { notIn: ["skipped", "bounced"] } },
+    select: { jobId: true, status: true, sentAt: true },
+  });
+  const states = new Map<number, AskState>();
+  for (const r of rows) {
+    const s = states.get(r.jobId!) ?? { ...NO_ASKS };
+    s.asked++;
+    if (r.status === "drafted") s.unsent++;
+    if (r.status === "replied") s.answered = true;
+    if (r.sentAt && (!s.lastSentAt || r.sentAt > s.lastSentAt)) s.lastSentAt = r.sentAt;
+    states.set(r.jobId!, s);
+  }
+  return states;
 }
 
 const triageOf = (c: Company): Triage | null => {
@@ -119,14 +143,23 @@ async function pickTargets(cfg: { min_radar_score: number; recontact_after_days:
     orderBy: { score: { sort: "desc", nulls: "last" } },
     include: { company: { include: { _count: { select: { people: true } } } } },
   });
+  // Referral asks are counted per job, in waves; one company per night, so its engineers
+  // don't all hear from you on the same day about two different jobs.
+  const askStates = await referralAskStates();
+  const referralCompanies = new Set<number>();
   for (const j of jobs) {
-    if (skip.has(j.companyId)) continue;
-    const purpose: Purpose = isReferralCompany(j.company, cfg.referrals) ? "referral" : "hiring";
-    if (purpose === "hiring" && exhausted(j.company)) continue;
-    // A referral only helps before you apply, and not once you have one.
-    if (purpose === "referral" && (j.status === "applied" || j.referredBy || (j.company.referralCheckedAt && j.company._count.people === 0))) continue;
+    if (isReferralCompany(j.company, cfg.referrals)) {
+      // A referral only helps before you apply, and not once you have one.
+      if (j.status === "applied" || j.referredBy || referralCompanies.has(j.companyId)) continue;
+      const asks = asksWanted(askStates.get(j.id) ?? NO_ASKS, cfg.referrals);
+      if (!asks) continue;
+      referralCompanies.add(j.companyId);
+      targets.push({ company: j.company, job: j, purpose: "referral", asks });
+      continue;
+    }
+    if (skip.has(j.companyId) || exhausted(j.company)) continue;
     skip.add(j.companyId);
-    targets.push({ company: j.company, job: j, purpose });
+    targets.push({ company: j.company, job: j, purpose: "hiring", asks: 1 });
   }
 
   // Companies that posted a hiring address asked for exactly this email, so they go first whatever their score.
@@ -140,7 +173,7 @@ async function pickTargets(cfg: { min_radar_score: number; recontact_after_days:
   for (const c of radar) {
     if (skip.has(c.id) || exhausted(c) || triageOf(c)?.verdict === "skip") continue;
     skip.add(c.id);
-    targets.push({ company: c, job: null, purpose: "hiring" });
+    targets.push({ company: c, job: null, purpose: "hiring", asks: 1 });
   }
   return targets;
 }
@@ -210,10 +243,11 @@ function companyFacts(t: Target): EmailFacts {
 }
 
 /**
- * The best not-yet-emailed contact at a company. Hiring email: public hiring address,
- * then engineering leaders, founders, recruiters. Referral ask: engineers, then engineering managers.
+ * Not-yet-emailed contacts at a company, best first, one per person. Hiring email: public
+ * hiring address, then engineering leaders, founders, recruiters. Referral ask: engineers,
+ * then engineering managers.
  */
-async function bestContact(companyId: number, purpose: Purpose) {
+async function contactsFor(companyId: number, purpose: Purpose) {
   const rankOf = rankFor(purpose);
   const all = await prisma.person.findMany({ where: { companyId }, include: { emails: true, _count: { select: { outreach: true } } } });
   // Referral asks go only to people found in India: someone abroad rarely answers about a role here.
@@ -233,7 +267,8 @@ async function bestContact(companyId: number, purpose: Purpose) {
         a.rank - b.rank ||
         Number(foundInIndia(b.person.sourceUrl)) - Number(foundInIndia(a.person.sourceUrl)) ||
         (b.email.confidence ?? 0) - (a.email.confidence ?? 0),
-    )[0];
+    )
+    .filter((c, i, all) => all.findIndex((x) => x.person.id === c.person.id) === i); // each person's best address
 }
 
 /**
@@ -273,20 +308,38 @@ async function writeFirstEmails(
     if (stats.drafted >= limit) break;
     const c = t.company;
     const referral = t.purpose === "referral";
-    const checked = referral ? c.referralCheckedAt : c.peopleCheckedAt;
-    const lookup = hunter && !checked && Boolean(c.domain) && stats.lookedUp < cfg.hunter_lookups_per_night;
-    if (!lookup && (referral || !c.hiringEmail) && c._count.people === 0) continue; // nobody to write to (yet)
+    const canLookUp = hunter && Boolean(c.domain) && stats.lookedUp < cfg.hunter_lookups_per_night;
+    let lookup: boolean;
+    if (referral) {
+      // Search when the company was never searched, or everyone found has been asked (again at most every 2 weeks).
+      const known = (await contactsFor(c.id, "referral")).length;
+      const stale = c.referralCheckedAt && c.referralCheckedAt.getTime() < Date.now() - RESEARCH_AFTER_DAYS * DAY;
+      lookup = canLookUp && (!c.referralCheckedAt || (known < t.asks && Boolean(stale)));
+      if (!lookup && known === 0) continue; // nobody to ask (yet)
+    } else {
+      lookup = canLookUp && !c.peopleCheckedAt;
+      if (!lookup && !c.hiringEmail && c._count.people === 0) continue; // nobody to write to (yet)
+    }
     try {
-      await findPeople(c, { hunter: lookup, purpose: t.purpose, places: placesForTarget(t) });
+      await findPeople(c, { hunter: lookup, purpose: t.purpose, places: placesForTarget(t), maxContacts: cfg.referrals.max_asks_per_job });
       if (lookup) stats.lookedUp++;
     } catch (err) {
       if (!(err instanceof HunterQuotaError)) throw err;
       hunter = false; // out of credits or Hunter is down: no more lookups tonight, drafts from known contacts go on
       stats.stoppedBy = err.message;
     }
-    const contact = await bestContact(c.id, t.purpose);
-    if (!contact) continue;
 
+    // A hiring email goes to one person; a referral ask to a wave of them (each gets their own draft).
+    for (const contact of (await contactsFor(c.id, t.purpose)).slice(0, t.asks)) {
+      if (stats.drafted >= limit) break;
+      if (!(await writeOne(t, contact))) return; // Claude's usage limit: the rest waits for the next run
+    }
+  }
+
+  /** Drafts and stores one email. false = Claude's usage limit was reached. */
+  async function writeOne(t: Target, contact: Contact): Promise<boolean> {
+    const c = t.company;
+    const referral = t.purpose === "referral";
     const facts = { ...companyFacts(t), contactRole: contact.person.role };
     let result: Awaited<ReturnType<typeof draftEmail>>;
     try {
@@ -294,10 +347,10 @@ async function writeFirstEmails(
     } catch (err) {
       if (err instanceof ClaudeQuotaError) {
         stats.stoppedBy = "Claude usage limit reached";
-        return;
+        return false;
       }
       log.warn(`${c.name}: draft failed: ${(err as Error).message.slice(0, 200)}`);
-      continue;
+      return true;
     }
 
     const notes = [
@@ -331,8 +384,12 @@ async function writeFirstEmails(
     if (referral) stats.referralAsks++;
     if (notes.length) stats.needsReview++;
     log.info(`${referral ? "referral ask" : "drafted"} for ${contact.person.name} (${contact.person.role ?? "contact"}) at ${c.name}${notes.length ? ` — needs review: ${notes.join("; ")}` : ""}`);
+    return true;
   }
 }
+
+type Contact = Awaited<ReturnType<typeof contactsFor>>[number];
+const RESEARCH_AFTER_DAYS = 14;
 
 // ---------- the run ----------
 

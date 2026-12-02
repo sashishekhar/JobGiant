@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { Profile } from "@/lib/config";
 import { factsText, followupEmail, frameEmail, lintEmail, OPT_OUT, stripFrame } from "@/outreach/compose";
 import { contactRank, foundInIndia, pickContacts, placesFor, trustedAddress } from "@/outreach/people";
-import { isReferralCompany, referralRank } from "@/outreach/referral";
+import { asksWanted, isReferralCompany, NO_ASKS, referralRank } from "@/outreach/referral";
 
 const profile = {
   name: "Test Candidate",
@@ -120,7 +120,7 @@ describe("email drafts", () => {
 });
 
 describe("referrals", () => {
-  const cfg = { enabled: true, pay_tiers: ["T1", "T2"] as ("T1" | "T2" | "T3")[], min_team_size: 500, hold_days: 5 };
+  const cfg = { enabled: true, pay_tiers: ["T1", "T2"] as ("T1" | "T2" | "T3")[], min_team_size: 500, hold_days: 5, first_wave: 3, next_wave: 2, next_wave_after_days: 5, max_asks_per_job: 5 };
 
   it("asks for referrals at big companies only", () => {
     assert.ok(isReferralCompany({ payTier: "T1", teamSize: null }, cfg));
@@ -207,5 +207,22 @@ describe("where to look for contacts", () => {
     assert.equal(foundInIndia("hunter.io · IN"), true);
     assert.equal(foundInIndia("hunter.io"), false, "found before location search: unknown");
     assert.equal(foundInIndia(null), false);
+  });
+});
+
+describe("referral asks in waves", () => {
+  const cfg = { enabled: true, pay_tiers: ["T1", "T2"] as ("T1" | "T2" | "T3")[], min_team_size: 500, hold_days: 5, first_wave: 3, next_wave: 2, next_wave_after_days: 5, max_asks_per_job: 5 };
+  const now = new Date("2026-12-10T12:00:00Z");
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  it("starts with three people", () => assert.equal(asksWanted(NO_ASKS, cfg, now), 3));
+  it("waits while the last wave is still unsent", () => assert.equal(asksWanted({ asked: 3, unsent: 1, answered: false, lastSentAt: daysAgo(9) }, cfg, now), 0));
+  it("asks two more when nobody answered five days after you sent", () => {
+    assert.equal(asksWanted({ asked: 3, unsent: 0, answered: false, lastSentAt: daysAgo(4) }, cfg, now), 0);
+    assert.equal(asksWanted({ asked: 3, unsent: 0, answered: false, lastSentAt: daysAgo(5) }, cfg, now), 2);
+  });
+  it("tops up a job that was asked about once before waves existed", () => assert.equal(asksWanted({ asked: 1, unsent: 0, answered: false, lastSentAt: daysAgo(12) }, cfg, now), 2));
+  it("stops at five people, or as soon as someone answers", () => {
+    assert.equal(asksWanted({ asked: 5, unsent: 0, answered: false, lastSentAt: daysAgo(30) }, cfg, now), 0);
+    assert.equal(asksWanted({ asked: 3, unsent: 0, answered: true, lastSentAt: daysAgo(30) }, cfg, now), 0);
   });
 });

@@ -117,6 +117,12 @@ outreach:
     pay_tiers: [T1, T2] # companies in these tiers (config/companies.yaml) count as big
     min_team_size: 500 # ...and so does any company with at least this many people, when known
     hold_days: 5 # don't auto-submit before this; "Apply now" in the app skips the wait
+    # Ask several engineers per job, in waves: most cold asks go unanswered, but five identical
+    # emails on one day look like spam. An answer (or a referral you record) stops the rest.
+    first_wave: 3 # people asked at once
+    next_wave: 2 # more people if nobody answered...
+    next_wave_after_days: 5 # ...this many days after you sent the last ask
+    max_asks_per_job: 5
 
 schedule:
   nightly_time: "22:37" # IST; the actual schedule is the cron in .github/workflows/worker.yml

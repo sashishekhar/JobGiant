@@ -11,6 +11,34 @@ import type { Filters } from "@/lib/config";
 
 export type ReferralConfig = Filters["outreach"]["referrals"];
 
+// ---------- asking in waves ----------
+
+/** Referral asks for one job so far. Discarded and bounced asks don't count. */
+export interface AskState {
+  asked: number; // drafted, sent or answered
+  unsent: number; // drafts you haven't sent yet
+  answered: boolean; // someone replied, or you recorded who referred you
+  lastSentAt: Date | null;
+}
+
+export const NO_ASKS: AskState = { asked: 0, unsent: 0, answered: false, lastSentAt: null };
+
+/**
+ * How many more people to ask about a job tonight. Most cold asks go unanswered,
+ * so one isn't enough, but five identical emails on one day look like spam and
+ * waste four people's time once one says yes. So: a first wave (3), and only
+ * when you've sent it and nobody has answered for a few days, a smaller one (2),
+ * up to 5 people per job. An answer, or a referral you recorded, stops it.
+ */
+export function asksWanted(s: AskState, cfg: ReferralConfig, now = new Date()): number {
+  if (s.answered || s.unsent > 0) return 0; // done, or the last wave isn't sent yet
+  if (s.asked >= cfg.max_asks_per_job) return 0;
+  if (s.asked > 0) {
+    if (!s.lastSentAt || now.getTime() - s.lastSentAt.getTime() < cfg.next_wave_after_days * 86_400_000) return 0;
+  }
+  return Math.min(s.asked === 0 ? cfg.first_wave : cfg.next_wave, cfg.max_asks_per_job - s.asked);
+}
+
 /** Big enough that a referral beats a cold email to a leader. */
 export function isReferralCompany(company: { payTier: string | null; teamSize: number | null }, cfg: ReferralConfig): boolean {
   if (!cfg.enabled) return false;

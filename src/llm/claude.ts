@@ -6,6 +6,7 @@ import path from "node:path";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { currentMonth, prisma } from "@/lib/db";
+import { setClaudeHealth } from "@/lib/health";
 import { logger } from "@/lib/log";
 import { LLM_SANDBOX_DIR } from "@/lib/paths";
 
@@ -48,8 +49,33 @@ export interface ClaudeRequest<T extends z.ZodType> {
 export class ClaudeQuotaError extends Error {}
 /** Any other failure: CLI missing, bad output, schema mismatch, timeout. */
 export class ClaudeCallError extends Error {}
+/** The login token was revoked or expired: nothing that needs Claude works until it's renewed. */
+export class ClaudeAuthError extends ClaudeCallError {}
 
 const QUOTA_PATTERN = /usage limit|limit reached|rate.?limit|resets? (at|in)|weekly limit|out of extra usage/i;
+const AUTH_PATTERN = /failed to authenticate|oauth token|token (has been |was )?(revoked|expired)|invalid api key|not logged in|please (log|sign) in|\b401\b|unauthori[sz]ed/i;
+
+export function callError(msg: string): ClaudeQuotaError | ClaudeAuthError | ClaudeCallError {
+  if (QUOTA_PATTERN.test(msg)) return new ClaudeQuotaError(msg);
+  if (AUTH_PATTERN.test(msg)) return new ClaudeAuthError(msg);
+  return new ClaudeCallError(msg);
+}
+
+// ---------- login health (lib/health.ts): failures turn the run red and show a banner in the app ----------
+
+let authFailure: string | null = null;
+let healthRecorded = false;
+
+/** The login failure seen in this process, if any (the CLI exits non-zero on it). */
+export const claudeAuthFailure = () => authFailure;
+
+async function noteHealth(err: unknown): Promise<void> {
+  const failing = err instanceof ClaudeAuthError;
+  if (failing) authFailure = (err as Error).message;
+  if (healthRecorded || (err && !failing)) return; // once per process; other errors say nothing about the login
+  healthRecorded = true;
+  await setClaudeHealth(failing, failing ? (err as Error).message : undefined).catch(() => undefined);
+}
 
 /** Locate the real claude.exe on Windows (spawning the npm .cmd shim would need a shell). */
 export function resolveClaudeBin(): string {
@@ -113,8 +139,7 @@ function runCli(args: string[], input: string, timeoutMs: number): Promise<CliRe
         resolve(JSON.parse(stdout) as CliResult);
       } catch {
         const text = `${stdout}\n${stderr}`.trim();
-        const ErrorType = QUOTA_PATTERN.test(text) ? ClaudeQuotaError : ClaudeCallError;
-        reject(new ErrorType(`claude -p returned non-JSON output: ${text.slice(0, 500)}`));
+        reject(callError(`claude -p returned non-JSON output: ${text.slice(0, 500)}`));
       }
     });
 
@@ -155,12 +180,15 @@ export async function askClaude<T extends z.ZodType>(req: ClaudeRequest<T>): Pro
   if (tools.length) args.push("--allowedTools", tools.join(","));
 
   const started = Date.now();
-  const out = await runCli(args, req.input, req.timeoutMs ?? 5 * 60_000);
-
-  if (out.is_error) {
-    const msg = out.result ?? "unknown error";
-    throw QUOTA_PATTERN.test(msg) ? new ClaudeQuotaError(msg) : new ClaudeCallError(msg);
+  let out: CliResult;
+  try {
+    out = await runCli(args, req.input, req.timeoutMs ?? 5 * 60_000);
+    if (out.is_error) throw callError(out.result ?? "unknown error");
+  } catch (err) {
+    await noteHealth(err);
+    throw err;
   }
+  await noteHealth(null); // the login works
 
   const parsed = req.schema.safeParse(out.structured_output);
   if (!parsed.success) {

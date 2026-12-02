@@ -1,4 +1,5 @@
 import { LIVE_KIT } from "@/apply/kits";
+import { getClaudeHealth } from "@/lib/health";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import type { OutreachStats } from "@/outreach/run";
@@ -50,6 +51,10 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   const fresh = shortlist.filter((j) => j.firstSeen >= since || (j.rankedAt && j.rankedAt >= since && j.fitScore !== null));
 
   const lines: string[] = ["<b>JobGiant — nightly digest</b>"];
+  const claude = await getClaudeHealth();
+  if (claude.failingSince) {
+    lines.push(`⚠ <b>Claude has stopped working</b> (since ${claude.failingSince.slice(0, 10)}): nothing is reviewed, tailored or drafted. Run <code>claude setup-token</code> and update the CLAUDE_CODE_OAUTH_TOKEN secret.`);
+  }
   lines.push(`Shortlisted: <b>${shortlist.length}</b> · open jobs: ${openJobs} · applied: ${applied}`);
   const week = await weekStats();
   lines.push(`<b>Last 7 days</b>: ${funnelText(week)}`, `Emails: ${emailsText(week)}`);
@@ -66,7 +71,8 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     lines.push(
       "",
       `<b>Applications</b>: submitted ${count("submitted")} · ready ${count("prepared", "auto")} · need you ${count("needs_review")} · apply by hand ${count("prepared", "manual")}` +
-        (count("blocked") + count("failed") ? ` · ⚠ couldn't submit ${count("blocked") + count("failed")}` : ""),
+        (count("blocked") ? ` · ⚠ blocked by CAPTCHA (apply by hand) ${count("blocked")}` : "") +
+        (count("failed") ? ` · ⚠ couldn't submit ${count("failed")}` : ""),
     );
   }
 

@@ -184,7 +184,23 @@ export async function fillForm(page: Page, t: AtsTarget, answers: FilledAnswer[]
 }
 
 const SUCCESS = /thank you for (applying|your application)|thanks for applying|application (has been |was )?(submitted|received)|we['’]ve received your application/i;
-const CHALLENGE = "iframe[src*='hcaptcha.com'][src*='challenge'], iframe[src*='recaptcha/api2/bframe'], iframe[title*='challenge' i]";
+
+// Any CAPTCHA provider's frame. Forms load several hidden ones up front (Lever: two hidden
+// "Widget containing checkbox for hCaptcha security challenge" frames), so the puzzle is
+// whichever one is visible and big enough to hold it.
+const CAPTCHA_FRAME =
+  "iframe[src*='hcaptcha.com'], iframe[src*='recaptcha'], iframe[src*='challenges.cloudflare.com'], iframe[title*='captcha' i], iframe[title*='challenge' i]";
+export const CAPTCHA_REASON = "blocked by CAPTCHA: apply by hand";
+
+/** A CAPTCHA puzzle is on screen. JobGiant never tries to solve one: the application goes to you. */
+export async function captchaShowing(page: Page): Promise<boolean> {
+  for (const frame of await page.locator(CAPTCHA_FRAME).all()) {
+    if (!(await frame.isVisible().catch(() => false))) continue;
+    const box = await frame.boundingBox().catch(() => null);
+    if (box && box.width >= 150 && box.height >= 150) return true;
+  }
+  return false;
+}
 
 /** Clicks submit and reports what happened. Called only when auto-apply is on and every rule passes. */
 export async function submitForm(page: Page, t: AtsTarget): Promise<SubmitOutcome> {
@@ -200,11 +216,9 @@ export async function submitForm(page: Page, t: AtsTarget): Promise<SubmitOutcom
     if (/\/thanks|confirmation|submitted/i.test(page.url())) return { status: "submitted", evidence: page.url() };
     const text = (await page.locator("body").innerText().catch(() => "")) ?? "";
     if (SUCCESS.test(text)) return { status: "submitted", evidence: text.match(SUCCESS)![0] };
-    const challenge = page.locator(CHALLENGE);
-    if ((await challenge.count()) && (await challenge.first().isVisible().catch(() => false))) {
-      return { status: "blocked", reason: "the form showed a CAPTCHA challenge" };
-    }
+    if (await captchaShowing(page)) return { status: "blocked", reason: CAPTCHA_REASON };
   }
+  if (await captchaShowing(page)) return { status: "blocked", reason: CAPTCHA_REASON };
   const errors = await page
     .locator("[class*=error]:visible, [role=alert]:visible")
     .allInnerTexts()

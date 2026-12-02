@@ -21,7 +21,7 @@ const STATUS: Record<string, { label: string; tone: Tone; icon: IconName; help: 
   },
   needs_review: { label: "Needs you", tone: "amber", icon: "alert", help: "Some answers need your approval before this can be submitted." },
   submitted: { label: "Submitted", tone: "blue", icon: "send", help: "Applied automatically." },
-  blocked: { label: "Blocked", tone: "red", icon: "alert", help: "The form showed a CAPTCHA. Open it and submit yourself — everything you need is below." },
+  blocked: { label: "Blocked by CAPTCHA: apply by hand", tone: "red", icon: "alert", help: "The form showed a CAPTCHA, which JobGiant never tries to solve, so nothing was sent. Open the form and submit it yourself: everything you need is below." },
   failed: { label: "Failed", tone: "red", icon: "alert", help: "Something went wrong filling or submitting. Apply yourself with the details below." },
 };
 

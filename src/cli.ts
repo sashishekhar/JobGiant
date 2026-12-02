@@ -21,6 +21,8 @@ import { MAX_COMPACT_LEVEL, toRenderCv } from "@/resume/rendercv";
 import { runTailor } from "@/resume/run";
 import { runApply } from "@/apply/run";
 import { runOutreach } from "@/outreach/run";
+import { claudeAuthFailure } from "@/llm/claude";
+import { lateScheduledDuplicate, recordNightlyStart } from "@/lib/nightly";
 
 // Entry point: `npm run jg -- <command>`. GitHub Actions runs the same commands.
 const program = new Command().name("jg").description("JobGiant — job hunting on autopilot");
@@ -120,6 +122,13 @@ program
   .command("nightly")
   .description("the scheduled run: radar → fetch → rank → tailor → apply → outreach → digest")
   .action(async () => {
+    // GitHub's own (late) schedule is a fallback for the on-time start from Vercel Cron.
+    const duplicate = await lateScheduledDuplicate();
+    if (duplicate) {
+      console.log(`Skipping GitHub's scheduled run: ${duplicate}`);
+      return;
+    }
+    await recordNightlyStart();
     // Radar first, so job boards it finds are fetched tonight. A radar failure never blocks the rest.
     await runRadar().catch((err: Error) => console.warn(`radar failed: ${err.message}`));
     const fetchStats = await runFetch();
@@ -215,5 +224,14 @@ program
   .catch((err: Error) => {
     console.error(`✘ ${err.message}`);
     process.exitCode = 1;
+  })
+  .then(() => {
+    // Steps carry on when Claude fails, but a broken login must not look like a good night:
+    // the GitHub run turns red (the app shows a banner too).
+    const authFailure = claudeAuthFailure();
+    if (authFailure) {
+      console.error(`✘ Claude's login is failing: ${authFailure.slice(0, 200)}\n  Run \`claude setup-token\` and update the CLAUDE_CODE_OAUTH_TOKEN secret.`);
+      process.exitCode = 1;
+    }
   })
   .finally(() => prisma.$disconnect());

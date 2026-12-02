@@ -2,6 +2,8 @@ name: worker
 
 on:
   schedule:
+    # Fallback only: Vercel Cron starts the nightly run on time (vercel.json). GitHub often starts
+    # this one hours late, and the run then skips itself if tonight's already started.
     # 17:07 UTC = 22:37 IST. Not on the hour: GitHub delays (or drops) scheduled runs most at :00.
     - cron: "7 17 * * *"
   workflow_dispatch:

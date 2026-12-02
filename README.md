@@ -19,7 +19,7 @@ GitHub Actions (worker) ──► Neon Postgres (data) + Neon Object Storage (PD
 Next.js PWA on Vercel ────────────┘   (dashboard, installable on a phone)
 ```
 
-- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly` at 22:37 IST (GitHub may start scheduled runs late): radar → fetch → rank → tailor → apply → outreach → digest. Any command can also be started by hand from the Actions tab.
+- **Worker:** `.github/workflows/worker.yml` runs `npm run jg -- nightly`: radar → fetch → rank → tailor → apply → outreach → digest. Vercel Cron starts it at about 22:37 IST (`vercel.json` → `/api/cron/nightly`); GitHub's own schedule, which often starts hours late, is a fallback that skips itself when tonight's run already started. Any command can also be started by hand from the app or the Actions tab. If Claude's login stops working, runs turn red and the app shows a banner.
 - **LLM:** Claude, called through the `claude` CLI in print mode with JSON-schema output. It runs on a Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` in CI), not a paid API key.
 - **Personal data** (profile, master resume) lives in the database (`Setting` table), never in the repo.
 
@@ -77,7 +77,7 @@ npm test                        # parsers (against recorded API responses) + fil
 
 **GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`, and optionally `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `APP_URL`, `HUNTER_API_KEY`
 
-**Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN` (see `.env.example`).
+**Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN`, and `CRON_SECRET` (any long random string; Vercel sends it when it starts the nightly run) (see `.env.example`).
 
 The app is a PWA: open it on a phone and use "Add to Home screen".
 

@@ -75,11 +75,15 @@ npm test                        # parsers (against recorded API responses) + fil
 
 ## Cloud setup
 
-**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`, and optionally `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `APP_URL`, `HUNTER_API_KEY`
+**GitHub Actions secrets (worker):** `DATABASE_URL`, `DATABASE_URL_POOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `CLAUDE_CODE_OAUTH_TOKEN`, `APIFY_TOKEN`, and optionally `RESEND_API_KEY`, `DIGEST_EMAIL` (and `DIGEST_FROM`), `APP_URL`, `HUNTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
 
 **Vercel env vars (app):** the same database and storage variables, plus `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_LOGIN`, `GITHUB_REPO`, `GITHUB_DISPATCH_TOKEN`, and `CRON_SECRET` (any long random string; Vercel sends it when it starts the nightly run) (see `.env.example`).
 
 The app is a PWA: open it on a phone and use "Add to Home screen".
+
+### Nightly digest (email)
+
+After each nightly run you get one email to yourself: new shortlisted jobs, emails and applications waiting on you, replies, and any problem (the subject line sums it up). It's sent through [Resend](https://resend.com) (free plan) from Resend's servers, so nothing touches your mailbox and nothing goes to anyone else. Create a Resend account, make an API key, and add the GitHub secrets `RESEND_API_KEY` and `DIGEST_EMAIL` (the address you signed up to Resend with: without a domain of your own, Resend only delivers there). Set `APP_URL` too, so the email links to the app. `npm run jg -- digest` sends one now; `--print` shows it without sending. Telegram still works as well if its two secrets are set.
 
 ### Outreach (Hunter)
 

@@ -97,11 +97,15 @@ program
 
 program
   .command("digest")
-  .description("send the Telegram digest now (or print it with --print)")
+  .description("send the digest now, by email and/or Telegram (or print it with --print)")
   .option("--print", "print instead of sending")
   .action(async (opts: { print?: boolean }) => {
-    if (opts.print) console.log(await buildDigest());
-    else if (!(await sendDigest())) console.log("Telegram isn't set up yet: run `npm run jg -- telegram:setup`.");
+    if (opts.print) {
+      const d = await buildDigest();
+      console.log(`Subject: ${d.subject}\n\n${d.text}`);
+    } else if (!(await sendDigest())) {
+      console.log("No digest channel is set up: add RESEND_API_KEY and DIGEST_EMAIL (see README), or Telegram.");
+    }
   });
 
 program

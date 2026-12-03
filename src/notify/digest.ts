@@ -5,12 +5,14 @@ import { logger } from "@/lib/log";
 import type { OutreachStats } from "@/outreach/run";
 import type { SourceStats } from "@/pipeline/fetch";
 import type { RankStats } from "@/rank";
+import { digestEmailBody, emailConfigured, sendEmail } from "./email";
 import { escapeHtml, sendTelegram, telegramConfigured } from "./telegram";
 import { emailsText, funnelText, weekStats } from "./weekly";
 
 /**
- * The nightly Telegram message: what's new on the shortlist, good fits with
- * unknown pay, and whether every source and budget is healthy.
+ * The nightly digest: what's new on the shortlist, what's waiting on you, good
+ * fits with unknown pay, and whether every source and budget is healthy. Sent by
+ * email (Resend, email.ts) and/or Telegram, whichever is set up.
  */
 
 const log = logger("digest");
@@ -27,12 +29,17 @@ function jobLine(j: { title: string; url: string; fitScore: number | null; salar
   return `• <a href="${escapeHtml(j.url)}">${escapeHtml(j.title)}</a> — ${escapeHtml(j.company.name)}${fit}\n   <i>${escapeHtml(j.salaryEvidence ?? "")}</i>`;
 }
 
-export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats; outreach?: OutreachStats } = {}): Promise<string> {
+export interface Digest {
+  subject: string; // the headline: new jobs, emails to send, problems
+  text: string; // Telegram-style HTML, one item per line
+}
+
+export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats; outreach?: OutreachStats } = {}): Promise<Digest> {
   const since = (await lastSentAt()) ?? new Date(Date.now() - 86_400_000);
   const include = { company: { select: { name: true } } } as const;
   const month = new Date().toISOString().slice(0, 7);
 
-  const [kits, shortlist, unknownSalary, openJobs, applied, budget, emails, replies] = await Promise.all([
+  const [kits, shortlist, unknownSalary, openJobs, applied, budget, emails, replies, draftsWaiting, kitsWaiting] = await Promise.all([
     // Submitted ones, plus kits whose job is still open and on your list
     prisma.application.groupBy({ by: ["status", "method"], where: { updatedAt: { gte: since }, OR: [{ status: "submitted" }, LIVE_KIT] }, _count: true }),
     prisma.job.findMany({ where: { status: { in: ["shortlisted", "tailored", "manual"] }, closedAt: null }, orderBy: { score: "desc" }, take: 15, include }),
@@ -47,6 +54,8 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
     prisma.budget.findUnique({ where: { month } }),
     prisma.outreach.groupBy({ by: ["status", "needsReview"], where: { kind: "initial" }, _count: true }),
     prisma.outreach.findMany({ where: { status: "replied", repliedAt: { gte: since } }, include: { person: { include: { company: { select: { name: true } } } } } }),
+    prisma.outreach.count({ where: { status: "drafted" } }),
+    prisma.application.count({ where: { status: { in: ["needs_review", "blocked", "failed"] }, ...LIVE_KIT } }),
   ]);
   const fresh = shortlist.filter((j) => j.firstSeen >= since || (j.rankedAt && j.rankedAt >= since && j.fitScore !== null));
 
@@ -107,17 +116,40 @@ export async function buildDigest(run: { fetch?: SourceStats[]; rank?: RankStats
   }
   if (budget) lines.push(`Apify this month: $${budget.apifyUsd.toFixed(2)} · Claude calls: ${budget.claudeCalls}`);
   if (process.env.APP_URL) lines.push("", `<a href="${escapeHtml(process.env.APP_URL)}/shortlist">Open the shortlist</a>`);
-  return lines.join("\n");
+
+  const headline = [
+    fresh.length && `${fresh.length} new on your shortlist`,
+    draftsWaiting && `${draftsWaiting} email${draftsWaiting > 1 ? "s" : ""} to send`,
+    kitsWaiting && `${kitsWaiting} application${kitsWaiting > 1 ? "s" : ""} need you`,
+    replies.length && `${replies.length} repl${replies.length > 1 ? "ies" : "y"}`,
+  ].filter(Boolean);
+  const subject = `${claude.failingSince ? "⚠ Claude has stopped working · " : ""}JobGiant: ${headline.join(" · ") || "nothing new tonight"}`;
+  return { subject, text: lines.join("\n") };
 }
 
+/** Sends the digest by every channel that's set up; fails only if none of them worked. */
 export async function sendDigest(run: { fetch?: SourceStats[]; rank?: RankStats; outreach?: OutreachStats } = {}): Promise<boolean> {
-  if (!telegramConfigured()) {
-    log.info("Telegram not configured; skipping the digest");
+  if (!emailConfigured() && !telegramConfigured()) {
+    log.info("no digest channel set up (RESEND_API_KEY + DIGEST_EMAIL, or Telegram); skipping the digest");
     return false;
   }
-  await sendTelegram(await buildDigest(run));
+  const digest = await buildDigest(run);
+  const sent: string[] = [];
+  const failed: string[] = [];
+  const attempt = async (name: string, send: () => Promise<void>) => {
+    try {
+      await send();
+      sent.push(name);
+    } catch (err) {
+      failed.push(`${name}: ${(err as Error).message}`);
+    }
+  };
+  if (emailConfigured()) await attempt("email", () => sendEmail({ subject: digest.subject, ...digestEmailBody(digest.text) }));
+  if (telegramConfigured()) await attempt("Telegram", () => sendTelegram(digest.text));
+  if (!sent.length) throw new Error(`digest not sent: ${failed.join("; ")}`);
+  if (failed.length) log.warn(`digest: ${failed.join("; ")}`);
   const value = { lastSentAt: new Date().toISOString() };
   await prisma.setting.upsert({ where: { key: DIGEST_KEY }, create: { key: DIGEST_KEY, value }, update: { value } });
-  log.info("digest sent");
+  log.info(`digest sent by ${sent.join(" and ")}: "${digest.subject}"`);
   return true;
 }

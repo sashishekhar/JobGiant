@@ -52,6 +52,9 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       APP_URL: ${{ secrets.APP_URL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      DIGEST_EMAIL: ${{ secrets.DIGEST_EMAIL }}
+      DIGEST_FROM: ${{ secrets.DIGEST_FROM }}
       HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
       # Passed through env (not interpolated into the script) so input can't inject shell.
       JG_COMMAND: ${{ inputs.command || 'nightly' }}

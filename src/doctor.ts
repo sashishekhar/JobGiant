@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { getMasterResume, getProfile } from "@/lib/settings";
 import { deleteFile, fileExists, putFile } from "@/lib/storage";
 import { askClaude, resolveClaudeBin } from "@/llm/claude";
+import { emailConfigured } from "@/notify/email";
+import { telegramConfigured } from "@/notify/telegram";
 import { hunterConfigured, hunterSearchesLeft } from "@/outreach/people";
 import { unverifiedSkillRefs } from "@/resume/master";
 import { rendercvBin } from "@/resume/render";
@@ -109,6 +111,14 @@ export async function runDoctor({ liveLlm }: { liveLlm: boolean }): Promise<bool
     if (bad.length) return ["warn", `skills used but not listed under skills: ${bad.join(", ")}`];
     if (drafts.length) return ["warn", `valid; draft projects (not rendered yet): ${drafts.join(", ")}`];
     return ["ok", "valid"];
+  });
+
+  await add("Nightly digest", async () => {
+    const ways = [
+      emailConfigured() && `email to ${(process.env.DIGEST_EMAIL ?? "").replace(/^(.).*@/, "$1•••@")} (Resend)`,
+      telegramConfigured() && "Telegram",
+    ].filter(Boolean);
+    return ways.length ? ["ok", ways.join(" + ")] : ["warn", "not set up: add RESEND_API_KEY and DIGEST_EMAIL to get it by email"];
   });
 
   await add("Hunter (contacts)", async () => {

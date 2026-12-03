@@ -54,22 +54,33 @@ describe("resume layout rules", () => {
 
 describe("compaction levels (fit to one page)", () => {
   const at = (level: number) => toRenderCv(profile, master, { compact: level });
-  it("1: projects after the first get 2 bullets", () => {
+  const hasStack = (p: { highlights: string[] }) => p.highlights.some((h) => h.startsWith("Stack: "));
+  it("1: the Stack lines go first, every bullet stays", () => {
+    assert.ok(projects(at(0)).every(hasStack));
     const ps = projects(at(1));
-    assert.equal(ps[0]!.highlights.length, 4);
+    assert.ok(!ps.some(hasStack));
+    assert.equal(ps[0]!.highlights.length, 3);
     assert.equal(ps[1]!.highlights.length, 3);
   });
-  it("2 and 6: drop skill groups from the end (least relevant first)", () => {
-    assert.deepEqual(skillLabels(at(2)), ["Problem Solving", "Frontend"]);
-    assert.deepEqual(skillLabels(at(6)), ["Problem Solving"]);
+  it("4: projects after the first get 2 bullets", () => {
+    const ps = projects(at(4));
+    assert.equal(ps[0]!.highlights.length, 3);
+    assert.equal(ps[1]!.highlights.length, 2);
   });
-  it("3: experience keeps 3 bullets", () => assert.equal(at(3).cv.sections.Experience[0]!.highlights.length, 3));
-  it("4: education keeps only the degree", () => assert.equal(at(4).cv.sections.Education.length, 1));
-  it("5: smaller font", () => assert.equal((at(5).design as { typography?: { font_size?: { body?: string } } }).typography?.font_size?.body, "9.5pt"));
-  it("7: every project 2 bullets", () => assert.equal(projects(at(7))[0]!.highlights.length, 3));
+  it("2 and 7: drop skill groups from the end (least relevant first)", () => {
+    assert.deepEqual(skillLabels(at(2)), ["Problem Solving", "Frontend"]);
+    assert.deepEqual(skillLabels(at(7)), ["Problem Solving"]);
+  });
+  it("3: education keeps only the degree, before any project bullet is cut", () => {
+    assert.equal(at(3).cv.sections.Education.length, 1);
+    assert.equal(projects(at(3))[1]!.highlights.length, 3);
+  });
+  it("5: experience keeps 3 bullets", () => assert.equal(at(5).cv.sections.Experience[0]!.highlights.length, 3));
+  it("6: smaller font", () => assert.equal((at(6).design as { typography?: { font_size?: { body?: string } } }).typography?.font_size?.body, "9.5pt"));
+  it("8: every project 2 bullets", () => assert.equal(projects(at(8))[0]!.highlights.length, 2));
   it("only drops lines, never rewrites them", () => {
     const all = JSON.stringify(at(0));
-    for (const p of projects(at(7))) for (const h of p.highlights) assert.ok(all.includes(JSON.stringify(h)));
+    for (const p of projects(at(8))) for (const h of p.highlights) assert.ok(all.includes(JSON.stringify(h)));
   });
 });
 

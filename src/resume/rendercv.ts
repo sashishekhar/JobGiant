@@ -14,15 +14,16 @@ export interface RenderOptions {
    * rewording, only dropping the least valuable lines) until it fits one page.
    * Skill groups are dropped from the END of the list: in a tailored resume
    * they're ordered by relevance to the job, so the least relevant go first.
-   *   1 projects after the first get 2 bullets   2 drop the last skill group
-   *   3 experience keeps 3 bullets               4 Education: degree only
-   *   5 slightly smaller font                    6 drop another skill group
-   *   7 every project gets 2 bullets
+   *   1 no "Stack:" lines (Skills lists them)     2 drop the last skill group
+   *   3 Education: degree only                   4 projects after the first get 2 bullets
+   *   5 experience keeps 3 bullets               6 slightly smaller font
+   *   7 drop another skill group                 8 every project gets 2 bullets
+   * (Project bullets are the strongest evidence, so they're cut only after the extras.)
    */
   compact?: number;
 }
 
-export const MAX_COMPACT_LEVEL = 7;
+export const MAX_COMPACT_LEVEL = 8;
 
 function usernameFrom(url: string | null | undefined, pattern: RegExp): string | undefined {
   return url?.match(pattern)?.[1];
@@ -37,10 +38,11 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
   const summary = master.summaries.find((s) => s.id === opts.summaryId) ?? master.summaries[0]!;
   const level = opts.compact ?? 0;
   const projectBullets = (index: number) =>
-    level >= 7 || (level >= 1 && index > 0) ? Math.min(2, master.layout.max_project_bullets) : master.layout.max_project_bullets;
-  const skillGroupsToDrop = (level >= 2 ? 1 : 0) + (level >= 6 ? 1 : 0);
+    level >= 8 || (level >= 4 && index > 0) ? Math.min(2, master.layout.max_project_bullets) : master.layout.max_project_bullets;
+  const stackLines = level < 1; // the first thing to go: Skills already lists the technologies
+  const skillGroupsToDrop = (level >= 2 ? 1 : 0) + (level >= 7 ? 1 : 0);
   const skills = master.skills.slice(0, Math.max(1, master.skills.length - skillGroupsToDrop));
-  const education = level >= 4 ? master.education.slice(0, 1) : master.education;
+  const education = level >= 3 ? master.education.slice(0, 1) : master.education;
 
   const social = [
     { network: "LinkedIn", username: usernameFrom(profile.links.linkedin, /linkedin\.com\/in\/([^/?#]+)/i) },
@@ -64,7 +66,7 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
           location: e.location,
           start_date: e.start,
           end_date: e.end,
-          highlights: e.bullets.slice(0, level >= 3 ? 3 : undefined).map((b) => b.text),
+          highlights: e.bullets.slice(0, level >= 5 ? 3 : undefined).map((b) => b.text),
         })),
         // Bank order is priority order; the layout caps how many make it onto the page.
         Projects: master.projects
@@ -75,7 +77,7 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
             ...(projectLinks(p) ? { date: projectLinks(p) } : {}),
             highlights: [
               ...p.bullets.slice(0, projectBullets(i)).map((b) => b.text),
-              ...(p.stack.length ? [`Stack: ${p.stack.join(", ")}`] : []),
+              ...(stackLines && p.stack.length ? [`Stack: ${p.stack.join(", ")}`] : []),
             ],
           })),
         Skills: skills.map((g) => ({
@@ -94,7 +96,7 @@ export function toRenderCv(profile: Profile, master: MasterResume, opts: RenderO
         })),
       },
     },
-    design: level >= 5 ? { ...DESIGN, typography: { font_size: { body: "9.5pt" } } } : DESIGN,
+    design: level >= 6 ? { ...DESIGN, typography: { font_size: { body: "9.5pt" } } } : DESIGN,
     locale: { language: "english" },
     settings: { pdf_title: `${profile.name} - Resume` },
   };
